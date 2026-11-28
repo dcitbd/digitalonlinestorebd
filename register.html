@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>কাস্টমার রেজিস্টার | Digital Online Store BD</title>
+  <link rel="icon" type="image/jpeg" href="assets/img/logo.jpg">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+  <link href="assets/css/style.css" rel="stylesheet">
+</head>
+<body class="auth-page-body">
+  <!-- Preloader -->
+  <div id="site-preloader">
+    <div class="loader-orb-wrap">
+      <div class="loader-ring"></div>
+      <div class="loader-ring-inner"></div>
+      <img src="assets/img/logo.jpg" alt="Logo" class="loader-logo">
+    </div>
+    <div class="loader-brand">NEW REGISTRATION</div>
+    <div class="loader-bar"><div class="loader-bar-fill"></div></div>
+  </div>
+
+  <!-- Digital Coding Background Canvas -->
+  <canvas id="coding-bg-canvas"></canvas>
+
+  <div class="auth-card-glass wide">
+    <div class="text-center mb-4">
+      <a href="index.html" class="d-inline-block mb-2">
+        <img src="assets/img/logo.jpg" alt="Logo" class="rounded-4 shadow" style="width:68px;height:68px;object-fit:cover;border:2px solid var(--accent-cyan);">
+      </a>
+      <h4 class="fw-bold gradient-text mb-1">কাস্টমার রেজিস্ট্রেশন</h4>
+      <p class="small font-code text-secondary mb-0">Digital Online Store BD — নতুন অ্যাকাউন্ট তৈরি করুন</p>
+    </div>
+
+    <form id="registerForm" autocomplete="off">
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label">কাস্টমারের নাম *</label>
+          <div class="input-group">
+            <span class="input-group-text"><i class="fas fa-user"></i></span>
+            <input type="text" id="regName" class="form-control" placeholder="আপনার পূর্ণ নাম" required>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">মোবাইল নাম্বার *</label>
+          <div class="input-group">
+            <span class="input-group-text"><i class="fas fa-phone"></i></span>
+            <input type="tel" id="regMobile" class="form-control" placeholder="মোবাইল নাম্বার লিখুন" required>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">ইমেইল ঠিকানা *</label>
+          <div class="input-group">
+            <span class="input-group-text"><i class="fas fa-envelope"></i></span>
+            <input type="email" id="regEmail" class="form-control" placeholder="আপনার ইমেইল লিখুন" required>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">ঠিকানা *</label>
+          <div class="input-group">
+            <span class="input-group-text"><i class="fas fa-map-marker-alt"></i></span>
+            <input type="text" id="regAddress" class="form-control" placeholder="জেলা, থানা / শহর" required>
+          </div>
+        </div>
+        <div class="col-12">
+          <label class="form-label">পাসওয়ার্ড (শক্তিশালী ট্র্যাকার সহ) *</label>
+          <div class="input-group">
+            <span class="input-group-text"><i class="fas fa-lock"></i></span>
+            <input type="password" id="regPassword" class="form-control" placeholder="কমপক্ষে ৬ অক্ষরের শক্তিশালী পাসওয়ার্ড" required>
+            <button type="button" class="btn btn-outline-secondary border-secondary" id="toggleRegPass">
+              <i class="fas fa-eye"></i>
+            </button>
+          </div>
+          <div class="strength-meter-bar">
+            <div id="strengthFill" class="strength-meter-fill"></div>
+          </div>
+          <div class="d-flex justify-content-between align-items-center mt-1 small">
+            <span id="strengthLabel" class="fw-semibold text-secondary">পাসওয়ার্ড লিখুন</span>
+            <div class="d-flex flex-wrap gap-2 text-secondary" style="font-size:0.75rem;">
+              <span id="chkLen"><i class="far fa-circle me-1"></i>৮+ অক্ষর</span>
+              <span id="chkCase"><i class="far fa-circle me-1"></i>বড়/ছোট হাত</span>
+              <span id="chkNum"><i class="far fa-circle me-1"></i>সংখ্যা</span>
+              <span id="chkSpec"><i class="far fa-circle me-1"></i>স্পেশাল</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-12">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="privacyCheck" required>
+            <label class="form-check-label small text-secondary" for="privacyCheck">
+              আমি <a href="#" class="text-info text-decoration-none fw-semibold" data-bs-toggle="modal" data-bs-target="#privacyModal">গোপনীয়তা নীতি (Privacy Policy)</a> ও শর্তাবলী পড়েছি এবং সম্মত আছি।
+            </label>
+          </div>
+        </div>
+
+        <div class="col-12">
+          <button type="submit" class="btn btn-cyber w-100 py-2">
+            <i class="fas fa-user-plus me-2"></i> রেজিস্টার করুন
+          </button>
+        </div>
+      </div>
+
+      <div class="d-flex justify-content-between align-items-center mt-3 small text-secondary">
+        <span>ইতিমধ্যে অ্যাকাউন্ট আছে? <a href="login.html" class="text-info fw-bold text-decoration-none">লগইন করুন</a></span>
+        <a href="index.html" class="text-secondary text-decoration-none"><i class="fas fa-home me-1"></i>হোম</a>
+      </div>
+    </form>
+  </div>
+
+  <!-- Privacy Policy Modal -->
+  <div class="modal fade" id="privacyModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold">গোপনীয়তা নীতি (Privacy Policy)</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body small text-secondary">
+          <p>১. Digital Online Store BD-এ আপনার নাম, মোবাইল নাম্বার, ইমেইল ও ঠিকানা সম্পূর্ণ নিরাপদ রাখা হয়।</p>
+          <p>২. একই মোবাইল নাম্বার বা ইমেইল দিয়ে একাধিক অ্যাকাউন্ট খোলা যাবে না।</p>
+          <p>৩. রেজিস্ট্রেশনের পর এডমিন ভেরিফিকেশন সম্পন্ন হলেই কেবল কাস্টমার ড্যাশবোর্ডে প্রবেশ ও অর্ডার করা যাবে।</p>
+          <p class="mb-0">৪. সকল লেনদেন ও সার্ভিস অগ্রিম ব্যালেন্স রিচার্জের মাধ্যমে পরিচালিত হয়।</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-cyber btn-sm" data-bs-dismiss="modal">বুঝেছি</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="assets/js/db.js"></script>
+  <script src="assets/js/common.js"></script>
+  <script>
+    enableRightClickProtection();
+    initCodingCanvas('coding-bg-canvas');
+
+    document.getElementById('toggleRegPass').addEventListener('click', function () {
+      const inp = document.getElementById('regPassword');
+      const isPass = inp.type === 'password';
+      inp.type = isPass ? 'text' : 'password';
+      this.innerHTML = isPass ? '<i class="fas fa-eye-slash"></i>' : '<i class="fas fa-eye"></i>';
+    });
+
+    document.getElementById('regPassword').addEventListener('input', function () {
+      const res = evaluatePasswordStrength(this.value);
+      const fill = document.getElementById('strengthFill');
+      fill.style.width = res.pct + '%';
+      fill.style.backgroundColor = res.color;
+      const lbl = document.getElementById('strengthLabel');
+      lbl.textContent = res.label;
+      lbl.style.color = res.color;
+
+      const setChk = (id, ok) => {
+        const el = document.getElementById(id);
+        el.className = ok ? 'text-success fw-semibold' : 'text-secondary';
+        el.querySelector('i').className = ok ? 'fas fa-check-circle me-1' : 'far fa-circle me-1';
+      };
+      setChk('chkLen', res.checks.length);
+      setChk('chkCase', res.checks.upper && res.checks.lower);
+      setChk('chkNum', res.checks.number);
+      setChk('chkSpec', res.checks.special);
+    });
+
+    document.getElementById('registerForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      const name = document.getElementById('regName').value.trim();
+      const mobile = document.getElementById('regMobile').value.trim().replace(/\s+/g, '');
+      const email = document.getElementById('regEmail').value.trim().toLowerCase();
+      const address = document.getElementById('regAddress').value.trim();
+      const password = document.getElementById('regPassword').value;
+      const agreed = document.getElementById('privacyCheck').checked;
+
+      if (!agreed) {
+        showToast('অনুগ্রহ করে গোপনীয়তা নীতি চেকবক্সে টিক দিন।', 'warning');
+        return;
+      }
+      if (password.length < 6) {
+        showToast('পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।', 'warning');
+        return;
+      }
+
+      const db = DB.load();
+      // Duplicate Mobile or Email Prevention
+      const dupMobile = db.customers.find(c => c.mobile.replace(/\s+/g, '') === mobile);
+      if (dupMobile) {
+        Swal.fire({
+          icon: 'error',
+          title: 'ডুপ্লিকেট মোবাইল নাম্বার!',
+          text: 'এই মোবাইল নাম্বার দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট রেজিস্টার করা আছে। একই নাম্বার দিয়ে দুইবার রেজিস্টার করা যাবে না।',
+          confirmButtonColor: '#f43f5e'
+        });
+        return;
+      }
+
+      const dupEmail = db.customers.find(c => c.email.toLowerCase() === email);
+      if (dupEmail) {
+        Swal.fire({
+          icon: 'error',
+          title: 'ডুপ্লিকেট ইমেইল!',
+          text: 'এই ইমেইল ঠিকানা দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট রেজিস্টার করা আছে। একই ইমেইল দিয়ে দুইবার রেজিস্টার করা যাবে না।',
+          confirmButtonColor: '#f43f5e'
+        });
+        return;
+      }
+
+      const newCustomer = {
+        id: DB.nextId('CUS', db.customers),
+        name,
+        mobile,
+        email,
+        address,
+        password,
+        status: 'Pending',
+        balance: 0,
+        createdAt: new Date().toISOString()
+      };
+      db.customers.unshift(newCustomer);
+      DB.save(db);
+
+      Swal.fire({
+        icon: 'success',
+        title: 'রেজিস্ট্রেশন সম্পন্ন হয়েছে!',
+        html: `আপনার কাস্টমার আইডি: <strong>${newCustomer.id}</strong><br>আপনার আবেদনটি এডমিন অনুমোদনের জন্য পাঠানো হয়েছে। এডমিন অ্যাপ্রুভ করলেই আপনি লগইন করতে পারবেন।`,
+        confirmButtonText: 'লগইন পেজে যান',
+        confirmButtonColor: '#0284c7'
+      }).then(() => {
+        window.location.href = 'login.html';
+      });
+    });
+  </script>
+</body>
+</html>

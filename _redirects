@@ -1,0 +1,5 @@
+/* Cloudflare Pages Clean Redirects */
+/home /index.html 301
+/customer-login /login.html 301
+/customer-register /register.html 301
+/admin-panel /admin.html 301

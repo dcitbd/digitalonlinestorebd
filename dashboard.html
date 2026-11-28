@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>কাস্টমার ড্যাশবোর্ড | Digital Online Store BD</title>
+  <link rel="icon" type="image/jpeg" href="assets/img/logo.jpg">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+  <link href="assets/css/style.css" rel="stylesheet">
+</head>
+<body>
+  <!-- Preloader -->
+  <div id="site-preloader">
+    <div class="loader-orb-wrap">
+      <div class="loader-ring"></div>
+      <div class="loader-ring-inner"></div>
+      <img src="assets/img/logo.jpg" alt="Logo" class="loader-logo">
+    </div>
+    <div class="loader-brand">CUSTOMER DASHBOARD</div>
+    <div class="loader-bar"><div class="loader-bar-fill"></div></div>
+  </div>
+
+  <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="toggleMobileSidebar(false)"></div>
+
+  <div class="app-wrapper">
+    <!-- Sidebar -->
+    <aside class="app-sidebar" id="appSidebar">
+      <div class="sidebar-brand">
+        <img src="assets/img/logo.jpg" alt="Logo" class="brand-logo-img" style="width:38px;height:38px;">
+        <div class="overflow-hidden">
+          <div class="fw-bold gradient-text text-truncate" style="font-size:0.98rem;">Digital Online Store BD</div>
+          <small class="font-code text-secondary" id="sbCustomerId" style="font-size:0.72rem;">CUS-1001</small>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="sidebar-section-label">মেইন মেনু</div>
+        <a class="sidebar-link active" data-section="overview" onclick="switchSection('overview')">
+          <i class="fas fa-chart-line"></i> ড্যাশবোর্ড
+        </a>
+        <a class="sidebar-link" data-section="recharge" onclick="switchSection('recharge')">
+          <i class="fas fa-wallet"></i> ব্যালেন্স রিচার্জ
+        </a>
+        <a class="sidebar-link" data-section="transactions" onclick="switchSection('transactions')">
+          <i class="fas fa-exchange-alt"></i> অল ট্রানজেকশন
+        </a>
+
+        <div class="sidebar-section-label">সার্ভিস অর্ডার</div>
+        <a class="sidebar-link" data-section="auto-order" onclick="switchSection('auto-order')">
+          <i class="fas fa-bolt text-info"></i> অটো ফাইল অর্ডার
+        </a>
+        <a class="sidebar-link" data-section="text-order" onclick="switchSection('text-order')">
+          <i class="fas fa-file-alt text-primary"></i> টেক্সট ফাইল অর্ডার
+        </a>
+        <a class="sidebar-link" data-section="doc-order" onclick="switchSection('doc-order')">
+          <i class="fas fa-file-pdf text-warning"></i> ডকুমেন্ট ফাইল অর্ডার
+        </a>
+        <a class="sidebar-link" data-section="orders" onclick="switchSection('orders')">
+          <i class="fas fa-list-check"></i> অর্ডার লিস্ট
+        </a>
+
+        <div class="sidebar-section-label">যোগাযোগ ও সেটিংস</div>
+        <a class="sidebar-link" data-section="notifications" onclick="switchSection('notifications')">
+          <i class="fas fa-bell"></i> নোটিফিকেশন
+          <span class="badge bg-info text-dark ms-auto rounded-pill" id="sbNotifCount">0</span>
+        </a>
+        <a class="sidebar-link" data-section="support" onclick="switchSection('support')">
+          <i class="fas fa-headset"></i> সাপোর্ট টিকেট
+        </a>
+        <a class="sidebar-link" data-section="profile" onclick="switchSection('profile')">
+          <i class="fas fa-user-cog"></i> প্রোফাইল ও সেটিংস
+        </a>
+        <a class="sidebar-link text-danger mt-2" onclick="customerLogout()">
+          <i class="fas fa-sign-out-alt"></i> লগআউট
+        </a>
+      </nav>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="app-main">
+      <!-- Topbar -->
+      <header class="app-topbar">
+        <div class="d-flex align-items-center gap-2">
+          <button class="btn btn-sm btn-cyber-outline d-lg-none" onclick="toggleMobileSidebar(true)">
+            <i class="fas fa-bars"></i>
+          </button>
+          <h6 class="fw-bold mb-0 d-none d-sm-block" id="topbarTitle">ড্যাশবোর্ড ওভারভিউ</h6>
+        </div>
+
+        <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
+          <!-- Check Balance Button -->
+          <div class="balance-pill-btn" id="balancePillWrap" onclick="handleBalancePillClick()">
+            <i class="fas fa-coins text-warning"></i>
+            <span id="balancePillText">ব্যালেন্স দেখুন</span>
+          </div>
+
+          <!-- Dark Mode Toggle -->
+          <button class="btn btn-sm btn-cyber-outline px-2 py-1" onclick="toggleThemeMode()" title="ডার্ক / লাইট মোড">
+            <i class="fas fa-sun theme-toggle-icon"></i>
+          </button>
+
+          <!-- Notifications Shortcut -->
+          <button class="btn btn-sm btn-cyber-outline position-relative px-2 py-1" onclick="switchSection('notifications')" title="নোটিফিকেশন">
+            <i class="fas fa-bell"></i>
+            <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" id="topNotifBadge" style="font-size:0.65rem;">0</span>
+          </button>
+
+          <!-- Profile Dropdown -->
+          <div class="dropdown">
+            <button class="btn btn-sm btn-cyber-outline dropdown-toggle d-flex align-items-center gap-2" data-bs-toggle="dropdown">
+              <i class="fas fa-user-circle"></i>
+              <span class="d-none d-md-inline" id="topCustomerName">কাস্টমার</span>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow" style="background:var(--bg-surface);border-color:var(--border-color);">
+              <li><a class="dropdown-item text-reset" href="#" onclick="switchSection('profile')"><i class="fas fa-user-cog me-2 text-info"></i>প্রোফাইল ও সেটিংস</a></li>
+              <li><a class="dropdown-item text-reset" href="index.html"><i class="fas fa-home me-2 text-info"></i>হোম পেজ</a></li>
+              <li><hr class="dropdown-divider border-secondary"></li>
+              <li><a class="dropdown-item text-danger" href="#" onclick="customerLogout()"><i class="fas fa-sign-out-alt me-2"></i>লগআউট</a></li>
+            </ul>
+          </div>
+        </div>
+      </header>
+
+      <!-- Main Content -->
+      <main class="app-content">
+        <!-- 1. OVERVIEW SECTION -->
+        <section id="sec-overview" class="view-section active">
+          <!-- Digital Counters Row -->
+          <div class="row g-3 mb-4">
+            <div class="col-6 col-xl-3">
+              <div class="digital-stat-card" style="--card-accent:#10b981;">
+                <div class="d-flex justify-content-between align-items-start">
+                  <div>
+                    <small class="text-secondary d-block mb-1">বর্তমান ব্যালেন্স</small>
+                    <div class="digital-number text-success" id="ovBalance">৳0</div>
+                  </div>
+                  <div class="digital-stat-icon" style="--card-accent:#10b981;"><i class="fas fa-wallet"></i></div>
+                </div>
+              </div>
+            </div>
+            <div class="col-6 col-xl-3">
+              <div class="digital-stat-card" style="--card-accent:#00e5ff;">
+                <div class="d-flex justify-content-between align-items-start">
+                  <div>
+                    <small class="text-secondary d-block mb-1">মোট অর্ডার</small>
+                    <div class="digital-number text-info" id="ovTotalOrders">0</div>
+                  </div>
+                  <div class="digital-stat-icon" style="--card-accent:#00e5ff;"><i class="fas fa-shopping-bag"></i></div>
+                </div>
+              </div>
+            </div>
+            <div class="col-6 col-xl-3">
+              <div class="digital-stat-card" style="--card-accent:#f59e0b;">
+                <div class="d-flex justify-content-between align-items-start">
+                  <div>
+                    <small class="text-secondary d-block mb-1">পেন্ডিং অর্ডার</small>
+                    <div class="digital-number text-warning" id="ovPendingOrders">0</div>
+                  </div>
+                  <div class="digital-stat-icon" style="--card-accent:#f59e0b;"><i class="fas fa-hourglass-half"></i></div>
+                </div>
+              </div>
+            </div>
+            <div class="col-6 col-xl-3">
+              <div class="digital-stat-card" style="--card-accent:#a855f7;">
+                <div class="d-flex justify-content-between align-items-start">
+                  <div>
+                    <small class="text-secondary d-block mb-1">ডেলিভার্ড অর্ডার</small>
+                    <div class="digital-number" style="color:#a855f7;" id="ovDeliveredOrders">0</div>
+                  </div>
+                  <div class="digital-stat-icon" style="--card-accent:#a855f7;"><i class="fas fa-check-double"></i></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Audio Players (National Anthem & Surah - Admin Managed) -->
+          <div class="row g-3 mb-4" id="audioPlayersRow">
+            <div class="col-md-6" id="anthemPlayerCol">
+              <div class="audio-player-card h-100">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-success"><i class="fas fa-flag me-1"></i>জাতীয় সংগীত</span>
+                    <span class="fw-bold small" id="anthemTitleDisplay">জাতীয় সংগীত - আমার সোনার বাংলা</span>
+                  </div>
+                  <div class="audio-wave-bar" id="anthemWave"><span></span><span></span><span></span><span></span></div>
+                </div>
+                <audio id="anthemAudioEl" controls class="w-100 mt-2" style="height:38px;"></audio>
+              </div>
+            </div>
+            <div class="col-md-6" id="surahPlayerCol">
+              <div class="audio-player-card h-100" style="border-color:rgba(16,185,129,0.4);">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-info text-dark"><i class="fas fa-mosque me-1"></i>সূরা অডিও</span>
+                    <span class="fw-bold small" id="surahTitleDisplay">সূরা আল-ফাতিহা (তেলাওয়াত)</span>
+                  </div>
+                  <div class="audio-wave-bar" id="surahWave"><span></span><span></span><span></span><span></span></div>
+                </div>
+                <audio id="surahAudioEl" controls class="w-100 mt-2" style="height:38px;"></audio>
+              </div>
+            </div>
+          </div>
+
+          <!-- Charts Row -->
+          <div class="row g-4">
+            <div class="col-lg-8">
+              <div class="dev-card p-4 h-100">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                  <h6 class="fw-bold mb-0"><i class="fas fa-chart-area text-info me-2"></i>অর্ডার ও লেনদেন বিশ্লেষণ</h6>
+                  <span class="badge bg-info bg-opacity-10 text-info font-code">LIVE STATS</span>
+                </div>
+                <div style="height:260px;">
+                  <canvas id="custActivityChart"></canvas>
+                </div>
+              </div>
+            </div>
+            <div class="col-lg-4">
+              <div class="dev-card p-4 h-100">
+                <h6 class="fw-bold mb-3"><i class="fas fa-chart-pie text-warning me-2"></i>অর্ডার স্ট্যাটাস অনুপাত</h6>
+                <div style="height:260px;">
+                  <canvas id="custStatusChart"></canvas>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. BALANCE RECHARGE SECTION -->
+        <section id="sec-recharge" class="view-section">
+          <div class="row g-4">
+            <div class="col-lg-6">
+              <div class="dev-card p-4">
+                <div class="d-flex justify-content-between align-items-center p-3 rounded-3 mb-4" style="background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);">
+                  <div>
+                    <small class="text-secondary d-block">আপনার বর্তমান ব্যালেন্স</small>
+                    <div class="digital-number text-success" id="rechargeCurrentBalance">৳0</div>
+                  </div>
+                  <i class="fas fa-wallet fa-2x text-success opacity-75"></i>
+                </div>
+
+                <div class="alert alert-info py-2 small mb-3">
+                  <i class="fas fa-info-circle me-1"></i> এই ড্যাশবোর্ডের সকল সার্ভিস নিতে অগ্রিম অ্যাকাউন্টে ব্যালেন্স থাকা আবশ্যক।
+                </div>
+
+                <!-- Step 1: Enter Amount -->
+                <form id="rechargeStep1Form">
+                  <div class="mb-3">
+                    <label class="form-label">রিচার্জের পরিমাণ (টাকা) *</label>
+                    <div class="input-group">
+                      <span class="input-group-text">৳</span>
+                      <input type="number" id="rchAmount" class="form-control font-digital fs-5" min="50" placeholder="টাকার পরিমাণ লিখুন" required>
+                    </div>
+                  </div>
+                  <div class="d-flex flex-wrap gap-2 mb-3">
+                    <button type="button" class="btn btn-sm btn-cyber-outline" onclick="setQuickRecharge(200)">৳200</button>
+                    <button type="button" class="btn btn-sm btn-cyber-outline" onclick="setQuickRecharge(500)">৳500</button>
+                    <button type="button" class="btn btn-sm btn-cyber-outline" onclick="setQuickRecharge(1000)">৳1000</button>
+                    <button type="button" class="btn btn-sm btn-cyber-outline" onclick="setQuickRecharge(2000)">৳2000</button>
+                  </div>
+                  <button type="submit" class="btn btn-cyber w-100 py-2">
+                    <i class="fas fa-arrow-right me-2"></i> রিচার্জ করুন
+                  </button>
+                </form>
+
+                <!-- Step 2: Payment Numbers & TrxID Submit -->
+                <form id="rechargeStep2Form" class="d-none">
+                  <div class="p-3 rounded-3 mb-3" style="background:rgba(0,229,255,0.08);border:1px solid var(--border-color);">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                      <span class="fw-bold text-info">পেমেন্ট ও পার্সোনাল নাম্বার</span>
+                      <span class="badge bg-warning text-dark font-digital" id="rchStep2AmountBadge">৳0</span>
+                    </div>
+                    <div id="paymentNumbersList" class="small"></div>
+                  </div>
+
+                  <div class="mb-3">
+                    <label class="form-label">পেমেন্ট মেথড *</label>
+                    <select id="rchMethod" class="form-select" required>
+                      <option value="bKash">বিকাশ (bKash)</option>
+                      <option value="Nagad">নগদ (Nagad)</option>
+                      <option value="Rocket">রকেট (Rocket)</option>
+                    </select>
+                  </div>
+                  <div class="mb-3">
+                    <label class="form-label">যে নাম্বার থেকে টাকা পাঠিয়েছেন *</label>
+                    <input type="tel" id="rchSender" class="form-control" placeholder="প্রেরকের মোবাইল নাম্বার লিখুন" required>
+                  </div>
+                  <div class="mb-3">
+                    <label class="form-label">ট্রানজেকশন আইডি (Transaction ID) *</label>
+                    <input type="text" id="rchTrxId" class="form-control font-code text-uppercase" placeholder="ট্রানজেকশন আইডি লিখুন" required>
+                  </div>
+                  <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-secondary w-50" onclick="backToRechargeStep1()">
+                      <i class="fas fa-arrow-left me-1"></i> পেছনে যান
+                    </button>
+                    <button type="submit" class="btn btn-cyber-orange w-50">
+                      <i class="fas fa-check-circle me-1"></i> সাবমিট করুন
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+
+            <!-- Recharge History -->
+            <div class="col-lg-6">
+              <div class="dev-card p-4 h-100">
+                <h6 class="fw-bold mb-3"><i class="fas fa-history text-info me-2"></i>রিচার্জ রিকোয়েস্ট হিস্ট্রি</h6>
+                <div class="table-responsive">
+                  <table class="table table-dev">
+                    <thead>
+                      <tr>
+                        <th>মেথড ও TrxID</th>
+                        <th>পরিমাণ</th>
+                        <th>স্ট্যাটাস</th>
+                        <th>তারিখ</th>
+                      </tr>
+                    </thead>
+                    <tbody id="custRechargeHistoryBody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. ALL TRANSACTIONS SECTION (Pagination > 20) -->
+        <section id="sec-transactions" class="view-section">
+          <div class="dev-card p-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+              <div>
+                <h5 class="fw-bold mb-0"><i class="fas fa-exchange-alt text-info me-2"></i>অল ট্রানজেকশন হিস্ট্রি</h5>
+                <small class="text-secondary">প্রতি পেজে সর্বোচ্চ ২০টি লেনদেন প্রদর্শিত হবে</small>
+              </div>
+              <span class="badge bg-info bg-opacity-10 text-info font-digital px-3 py-2" id="trxTotalCountBadge">মোট: 0</span>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-dev">
+                <thead>
+                  <tr>
+                    <th>Trx ID</th>
+                    <th>ধরন</th>
+                    <th>বিবরণ</th>
+                    <th>পরিমাণ</th>
+                    <th>স্ট্যাটাস</th>
+                    <th>তারিখ</th>
+                  </tr>
+                </thead>
+                <tbody id="allTransactionsBody"></tbody>
+              </table>
+            </div>
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3" id="trxPaginationWrap"></div>
+          </div>
+        </section>
+
+        <!-- 4. AUTO FILE ORDER SECTION -->
+        <section id="sec-auto-order" class="view-section">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+              <h5 class="fw-bold mb-0"><i class="fas fa-bolt text-info me-2"></i>অটো ফাইল অর্ডার সার্ভিস</h5>
+              <small class="text-secondary">সার্ভিস নির্বাচন করুন এবং অটো জেনারেটর পেজের মাধ্যমে তাৎক্ষণিক ফাইল তৈরি করুন</small>
+            </div>
+          </div>
+          <div class="row g-4" id="autoServicesGrid"></div>
+        </section>
+
+        <!-- 5. TEXT FILE ORDER SECTION -->
+        <section id="sec-text-order" class="view-section">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+              <h5 class="fw-bold mb-0"><i class="fas fa-file-alt text-primary me-2"></i>টেক্সট ফাইল অর্ডার সার্ভিস</h5>
+              <small class="text-secondary">সার্ভিস নির্বাচন করে প্রয়োজনীয় তথ্য দিন এবং ব্যালেন্স থেকে পেমেন্ট সম্পন্ন করুন</small>
+            </div>
+          </div>
+          <div class="row g-4" id="textServicesGrid"></div>
+        </section>
+
+        <!-- 6. DOCUMENT FILE ORDER SECTION -->
+        <section id="sec-doc-order" class="view-section">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+              <h5 class="fw-bold mb-0"><i class="fas fa-file-pdf text-warning me-2"></i>ডকুমেন্ট ফাইল অর্ডার সার্ভিস</h5>
+              <small class="text-secondary">ডকুমেন্ট সার্ভিস অর্ডার করুন এবং ডেলিভার্ড হলে সরাসরি ডাউনলোড করুন</small>
+            </div>
+          </div>
+          <div class="row g-4" id="docServicesGrid"></div>
+        </section>
+
+        <!-- 7. ORDER LIST SECTION (With Digital Counter Filters) -->
+        <section id="sec-orders" class="view-section">
+          <div class="dev-card p-4">
+            <h5 class="fw-bold mb-3"><i class="fas fa-list-check text-info me-2"></i>আমার অর্ডার লিস্ট</h5>
+            <div class="counter-filter-bar" id="custOrderCounterFilters"></div>
+            <div class="table-responsive">
+              <table class="table table-dev">
+                <thead>
+                  <tr>
+                    <th>অর্ডার আইডি</th>
+                    <th>সার্ভিস ও ধরন</th>
+                    <th>আবেদনের তথ্য</th>
+                    <th>মূল্য</th>
+                    <th>স্ট্যাটাস</th>
+                    <th>ডেলিভারি / অ্যাকশন</th>
+                  </tr>
+                </thead>
+                <tbody id="custOrdersTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 8. NOTIFICATIONS SECTION (Date + Digital Counter Filter) -->
+        <section id="sec-notifications" class="view-section">
+          <div class="dev-card p-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+              <h5 class="fw-bold mb-0"><i class="fas fa-bell text-info me-2"></i>নোটিফিকেশন সেন্টার</h5>
+              <div class="d-flex align-items-center gap-2">
+                <label class="small text-secondary mb-0">তারিখ ফিল্টার:</label>
+                <input type="date" id="notifDateFilter" class="form-control form-control-sm" style="width:165px;">
+                <button class="btn btn-sm btn-cyber-outline" onclick="clearNotifDateFilter()">সব তারিখ</button>
+              </div>
+            </div>
+            <div class="counter-filter-bar" id="notifCounterFilters"></div>
+            <div id="notificationsListWrap" class="d-flex flex-column gap-3"></div>
+          </div>
+        </section>
+
+        <!-- 9. SUPPORT TICKET SECTION (Message Form ONLY - Zero Contact Info) -->
+        <section id="sec-support" class="view-section">
+          <div class="row justify-content-center">
+            <div class="col-lg-7">
+              <div class="dev-card p-4">
+                <h5 class="fw-bold mb-1"><i class="fas fa-headset text-info me-2"></i>সাপোর্ট টিকেট</h5>
+                <p class="small text-secondary mb-4">আপনার যেকোনো সমস্যা বা প্রশ্ন নিচের মেসেজ ফর্মের মাধ্যমে সরাসরি এডমিনের কাছে পাঠান।</p>
+                <form id="supportTicketForm">
+                  <div class="mb-3">
+                    <label class="form-label">বিষয় (Subject) *</label>
+                    <input type="text" id="stSubject" class="form-control" placeholder="আপনার সমস্যার সংক্ষিপ্ত শিরোনাম" required>
+                  </div>
+                  <div class="mb-3">
+                    <label class="form-label">গুরুত্বের ধরন</label>
+                    <select id="stPriority" class="form-select">
+                      <option value="Normal">সাধারণ</option>
+                      <option value="Urgent">জরুরি</option>
+                    </select>
+                  </div>
+                  <div class="mb-3">
+                    <label class="form-label">বিস্তারিত বার্তা *</label>
+                    <textarea id="stMessage" class="form-control" rows="5" placeholder="আপনার বার্তা বিস্তারিত লিখুন..." required></textarea>
+                  </div>
+                  <button type="submit" class="btn btn-cyber w-100 py-2">
+                    <i class="fas fa-paper-plane me-2"></i> এডমিনকে মেসেজ পাঠান
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 10. PROFILE & SETTINGS SECTION -->
+        <section id="sec-profile" class="view-section">
+          <div class="row g-4">
+            <div class="col-lg-6">
+              <div class="dev-card p-4">
+                <h5 class="fw-bold mb-3"><i class="fas fa-user-edit text-info me-2"></i>প্রোফাইল তথ্য</h5>
+                <form id="profileUpdateForm">
+                  <div class="mb-3">
+                    <label class="form-label">কাস্টমার আইডি</label>
+                    <input type="text" id="profId" class="form-control font-code" readonly>
+                  </div>
+                  <div class="mb-3">
+                    <label class="form-label">পূর্ণ নাম</label>
+                    <input type="text" id="profName" class="form-control" required>
+                  </div>
+                  <div class="mb-3">
+                    <label class="form-label">ইমেইল</label>
+                    <input type="email" id="profEmail" class="form-control" readonly>
+                  </div>
+                  <div class="mb-3">
+                    <label class="form-label">মোবাইল নাম্বার</label>
+                    <input type="tel" id="profMobile" class="form-control" required>
+                  </div>
+                  <div class="mb-3">
+                    <label class="form-label">ঠিকানা</label>
+                    <input type="text" id="profAddress" class="form-control" required>
+                  </div>
+                  <button type="submit" class="btn btn-cyber w-100">প্রোফাইল আপডেট করুন</button>
+                </form>
+              </div>
+            </div>
+            <div class="col-lg-6">
+              <div class="dev-card p-4">
+                <h5 class="fw-bold mb-3"><i class="fas fa-key text-warning me-2"></i>পাসওয়ার্ড পরিবর্তন</h5>
+                <form id="changePasswordForm">
+                  <div class="mb-3">
+                    <label class="form-label">বর্তমান পাসওয়ার্ড</label>
+                    <input type="password" id="cpOld" class="form-control" required>
+                  </div>
+                  <div class="mb-3">
+                    <label class="form-label">নতুন পাসওয়ার্ড</label>
+                    <input type="password" id="cpNew" class="form-control" required>
+                  </div>
+                  <div class="mb-3">
+                    <label class="form-label">নতুন পাসওয়ার্ড নিশ্চিত করুন</label>
+                    <input type="password" id="cpConfirm" class="form-control" required>
+                  </div>
+                  <button type="submit" class="btn btn-cyber-orange w-100">পাসওয়ার্ড আপডেট করুন</button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Service Order Apply & Payment Modal -->
+  <div class="modal fade" id="serviceOrderModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold" id="somTitle">সার্ভিস অর্ডার</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <!-- Step 1: Enter Required Info -->
+          <div id="somStep1">
+            <div class="p-3 rounded-3 mb-3" style="background:rgba(0,229,255,0.08);border:1px solid var(--border-color);">
+              <div class="small text-info fw-bold mb-1"><i class="fas fa-info-circle me-1"></i>আবেদন করতে যা যা তথ্য লাগবে:</div>
+              <div id="somRequiredInfo" class="small text-secondary"></div>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">প্রয়োজনীয় তথ্য লিখুন *</label>
+              <textarea id="somDetailsInput" class="form-control" rows="4" placeholder="উপরের নির্দেশনা অনুযায়ী সকল তথ্য সঠিকভাবে লিখুন..."></textarea>
+            </div>
+            <button type="button" class="btn btn-cyber w-100" onclick="proceedToOrderPayment()">
+              <i class="fas fa-arrow-right me-1"></i> পরবর্তী ধাপ (পেমেন্ট)
+            </button>
+          </div>
+
+          <!-- Step 2: Payment Confirmation -->
+          <div id="somStep2" class="d-none">
+            <div class="p-3 rounded-3 mb-3" style="background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.35);">
+              <div class="d-flex justify-content-between mb-2">
+                <span class="text-secondary">সার্ভিসের নাম:</span>
+                <strong id="somPayServiceName"></strong>
+              </div>
+              <div class="d-flex justify-content-between mb-2">
+                <span class="text-secondary">সার্ভিস মূল্য:</span>
+                <strong class="font-digital text-warning" id="somPayPrice"></strong>
+              </div>
+              <div class="d-flex justify-content-between">
+                <span class="text-secondary">আপনার বর্তমান ব্যালেন্স:</span>
+                <strong class="font-digital text-success" id="somPayBalance"></strong>
+              </div>
+            </div>
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-outline-secondary w-50" onclick="backToOrderStep1()">পেছনে যান</button>
+              <button type="button" class="btn btn-cyber-orange w-50" onclick="confirmAndPayOrder()">
+                <i class="fas fa-credit-card me-1"></i> পে করুন
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delivered Text Details Modal -->
+  <div class="modal fade" id="deliveredTextModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold"><i class="fas fa-file-alt text-info me-2"></i>ডেলিভার্ড তথ্য বিস্তারিত</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <pre id="deliveredTextContent" class="p-3 rounded-3 font-code small mb-0" style="background:var(--bg-input);color:var(--text-primary);white-space:pre-wrap;border:1px solid var(--border-color);"></pre>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-cyber btn-sm" onclick="copyTextValue(document.getElementById('deliveredTextContent').textContent, 'তথ্য কপি হয়েছে')">
+            <i class="fas fa-copy me-1"></i> কপি করুন
+          </button>
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">বন্ধ করুন</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="assets/js/db.js"></script>
+  <script src="assets/js/common.js"></script>
+  <script src="assets/js/dashboard.js"></script>
+</body>
+</html>

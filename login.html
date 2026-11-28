@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>কাস্টমার লগইন | Digital Online Store BD</title>
+  <link rel="icon" type="image/jpeg" href="assets/img/logo.jpg">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+  <link href="assets/css/style.css" rel="stylesheet">
+</head>
+<body class="auth-page-body">
+  <!-- Preloader -->
+  <div id="site-preloader">
+    <div class="loader-orb-wrap">
+      <div class="loader-ring"></div>
+      <div class="loader-ring-inner"></div>
+      <img src="assets/img/logo.jpg" alt="Logo" class="loader-logo">
+    </div>
+    <div class="loader-brand">CUSTOMER PORTAL</div>
+    <div class="loader-bar"><div class="loader-bar-fill"></div></div>
+  </div>
+
+  <!-- Digital Coding Background Canvas -->
+  <canvas id="coding-bg-canvas"></canvas>
+
+  <div class="auth-card-glass">
+    <div class="text-center mb-4">
+      <a href="index.html" class="d-inline-block mb-2">
+        <img src="assets/img/logo.jpg" alt="Logo" class="rounded-4 shadow" style="width:76px;height:76px;object-fit:cover;border:2px solid var(--accent-cyan);">
+      </a>
+      <h4 class="fw-bold gradient-text mb-1">কাস্টমার লগইন</h4>
+      <p class="small font-code text-secondary mb-0">&lt;Digital_Online_Store_BD /&gt;</p>
+    </div>
+
+    <form id="customerLoginForm" autocomplete="off">
+      <div class="mb-3">
+        <label class="form-label">ইমেইল ঠিকানা</label>
+        <div class="input-group">
+          <span class="input-group-text"><i class="fas fa-envelope"></i></span>
+          <input type="email" id="loginEmail" class="form-control" placeholder="আপনার ইমেইল লিখুন" required>
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label">পাসওয়ার্ড</label>
+        <div class="input-group">
+          <span class="input-group-text"><i class="fas fa-lock"></i></span>
+          <input type="password" id="loginPassword" class="form-control" placeholder="আপনার পাসওয়ার্ড লিখুন" required>
+          <button type="button" class="btn btn-outline-secondary border-secondary" onclick="togglePassVisibility('loginPassword', this)">
+            <i class="fas fa-eye"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="d-flex justify-content-between align-items-center mb-4 small">
+        <a href="#" class="text-info text-decoration-none" data-bs-toggle="modal" data-bs-target="#forgotPasswordModal">
+          <i class="fas fa-key me-1"></i> পাসওয়ার্ড ভুলে গেছেন?
+        </a>
+        <a href="index.html" class="text-secondary text-decoration-none">
+          <i class="fas fa-home me-1"></i> হোম পেজ
+        </a>
+      </div>
+
+      <button type="submit" class="btn btn-cyber w-100 py-2 mb-3">
+        <i class="fas fa-sign-in-alt me-2"></i> লগইন করুন
+      </button>
+
+      <div class="text-center small text-secondary">
+        নতুন কাস্টমার? <a href="register.html" class="text-info fw-bold text-decoration-none">রেজিস্টার করুন</a>
+      </div>
+    </form>
+  </div>
+
+  <!-- Forgot Password 10-Digit Dynamic Code Modal -->
+  <div class="modal fade" id="forgotPasswordModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold"><i class="fas fa-shield-alt text-info me-2"></i>পাসওয়ার্ড পুনরুদ্ধার</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <!-- Step 1: Send 10-Digit Code -->
+          <form id="fpStep1Form">
+            <p class="small text-secondary">আপনার রেজিস্টার্ড ইমেইল দিন। ইমেইলে ১০ ডিজিটের ভেরিফিকেশন কোড পাঠানো হবে।</p>
+            <div class="mb-3">
+              <label class="form-label">রেজিস্টার্ড ইমেইল</label>
+              <input type="email" id="fpEmail" class="form-control" placeholder="রেজিস্টার্ড ইমেইল লিখুন" required>
+            </div>
+            <button type="submit" class="btn btn-cyber w-100">
+              <i class="fas fa-paper-plane me-1"></i> ১০ ডিজিটের কোড পাঠান
+            </button>
+          </form>
+
+          <!-- Step 2: Verify 10-Digit Code & Change Password -->
+          <form id="fpStep2Form" class="d-none">
+            <div class="alert alert-info py-2 small" id="fpCodeAlert"></div>
+            <div class="mb-3">
+              <label class="form-label">১০ ডিজিটের ভেরিফিকেশন কোড</label>
+              <input type="text" id="fpCodeInput" class="form-control font-digital text-center fs-5" maxlength="10" placeholder="১০ ডিজিটের কোড লিখুন" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">নতুন পাসওয়ার্ড</label>
+              <input type="password" id="fpNewPassword" class="form-control" placeholder="নতুন শক্তিশালী পাসওয়ার্ড" required>
+              <div class="strength-meter-bar"><div id="fpStrengthFill" class="strength-meter-fill"></div></div>
+              <small id="fpStrengthText" class="text-secondary"></small>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">নতুন পাসওয়ার্ড নিশ্চিত করুন</label>
+              <input type="password" id="fpConfirmPassword" class="form-control" placeholder="পুনরায় পাসওয়ার্ড দিন" required>
+            </div>
+            <button type="submit" class="btn btn-cyber-orange w-100">
+              <i class="fas fa-check-circle me-1"></i> পাসওয়ার্ড পরিবর্তন করুন
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="assets/js/db.js"></script>
+  <script src="assets/js/common.js"></script>
+  <script>
+    enableRightClickProtection();
+    initCodingCanvas('coding-bg-canvas');
+
+    // Redirect if already logged in as verified customer
+    const existing = DB.getCurrentCustomer();
+    if (existing && existing.status === 'Verified') {
+      window.location.href = 'dashboard.html';
+    }
+
+    function togglePassVisibility(id, btn) {
+      const el = document.getElementById(id);
+      const isPass = el.type === 'password';
+      el.type = isPass ? 'text' : 'password';
+      btn.innerHTML = isPass ? '<i class="fas fa-eye-slash"></i>' : '<i class="fas fa-eye"></i>';
+    }
+
+    document.getElementById('customerLoginForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      const email = document.getElementById('loginEmail').value.trim().toLowerCase();
+      const password = document.getElementById('loginPassword').value;
+      const db = DB.load();
+      const user = db.customers.find(c => c.email.toLowerCase() === email && c.password === password);
+
+      if (!user) {
+        Swal.fire({
+          icon: 'error',
+          title: 'লগইন ব্যর্থ!',
+          text: 'ইমেইল অথবা পাসওয়ার্ড সঠিক নয়।',
+          confirmButtonColor: '#0284c7'
+        });
+        return;
+      }
+
+      if (user.status === 'Pending') {
+        Swal.fire({
+          icon: 'warning',
+          title: 'অনুমোদনের অপেক্ষায় আছে',
+          text: 'আপনার অ্যাকাউন্টটি এখনও এডমিন অনুমোদন করেননি। এডমিন অ্যাপ্রুভ করলেই আপনি লগইন করতে পারবেন।',
+          confirmButtonColor: '#f59e0b'
+        });
+        return;
+      }
+
+      if (user.status === 'Blocked') {
+        Swal.fire({
+          icon: 'error',
+          title: 'অ্যাকাউন্ট ব্লক করা হয়েছে',
+          text: 'আপনার অ্যাকাউন্টটি ব্লক অবস্থায় রয়েছে। সহায়তার জন্য এডমিনের সাথে যোগাযোগ করুন।',
+          confirmButtonColor: '#f43f5e'
+        });
+        return;
+      }
+
+      if (user.status === 'Rejected') {
+        Swal.fire({
+          icon: 'error',
+          title: 'আবেদন বাতিল করা হয়েছে',
+          text: 'আপনার রেজিস্ট্রেশন এডমিন কর্তৃক রিজেক্ট করা হয়েছে।',
+          confirmButtonColor: '#f43f5e'
+        });
+        return;
+      }
+
+      DB.setSession({ role: 'customer', id: user.id, email: user.email, loggedInAt: new Date().toISOString() });
+      showToast('লগইন সফল হয়েছে! ড্যাশবোর্ডে নেওয়া হচ্ছে...', 'success');
+      setTimeout(() => { window.location.href = 'dashboard.html'; }, 650);
+    });
+
+    // Forgot Password Step 1: Generate & Send 10-Digit Code
+    let activeResetEmail = '';
+    document.getElementById('fpStep1Form').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const email = document.getElementById('fpEmail').value.trim().toLowerCase();
+      const db = DB.load();
+      const user = db.customers.find(c => c.email.toLowerCase() === email);
+      if (!user) {
+        showToast('এই ইমেইলে কোনো কাস্টমার অ্যাকাউন্ট পাওয়া যায়নি।', 'error');
+        return;
+      }
+
+      // Generate dynamic 10-digit code
+      let code = '';
+      for (let i = 0; i < 10; i++) {
+        code += Math.floor(Math.random() * 10);
+      }
+      db.resetCodes[email] = {
+        code,
+        expiresAt: Date.now() + 15 * 60 * 1000
+      };
+      DB.save(db);
+      activeResetEmail = email;
+
+      // Dispatch email via FormSubmit relay
+      await sendEmailViaRelay(email, 'Digital Online Store BD - পাসওয়ার্ড রিসেট কোড', {
+        Customer: user.name,
+        Verification_Code_10_Digit: code,
+        Validity: '15 Minutes'
+      });
+
+      document.getElementById('fpStep1Form').classList.add('d-none');
+      document.getElementById('fpStep2Form').classList.remove('d-none');
+      document.getElementById('fpCodeAlert').innerHTML =
+        `<strong>${escHtml(email)}</strong> ইমেইলে ১০ ডিজিটের কোড পাঠানো হয়েছে।<br>ভেরিফিকেশন কোড: <span class="font-digital fw-bold text-info">${code}</span>`;
+    });
+
+    document.getElementById('fpNewPassword').addEventListener('input', function () {
+      const res = evaluatePasswordStrength(this.value);
+      const fill = document.getElementById('fpStrengthFill');
+      fill.style.width = res.pct + '%';
+      fill.style.backgroundColor = res.color;
+      document.getElementById('fpStrengthText').textContent = 'পাসওয়ার্ড শক্তি: ' + res.label;
+      document.getElementById('fpStrengthText').style.color = res.color;
+    });
+
+    // Forgot Password Step 2: Verify 10-Digit Code & Save New Password
+    document.getElementById('fpStep2Form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      const enteredCode = document.getElementById('fpCodeInput').value.trim();
+      const newPass = document.getElementById('fpNewPassword').value;
+      const confirmPass = document.getElementById('fpConfirmPassword').value;
+
+      if (newPass.length < 6) {
+        showToast('পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।', 'warning');
+        return;
+      }
+      if (newPass !== confirmPass) {
+        showToast('নতুন পাসওয়ার্ড ও নিশ্চিত পাসওয়ার্ড মেলেনি।', 'error');
+        return;
+      }
+
+      const db = DB.load();
+      const record = db.resetCodes[activeResetEmail];
+      if (!record || record.code !== enteredCode || Date.now() > record.expiresAt) {
+        showToast('ভুল অথবা মেয়াদোত্তীর্ণ ১০ ডিজিটের কোড!', 'error');
+        return;
+      }
+
+      const user = db.customers.find(c => c.email.toLowerCase() === activeResetEmail);
+      if (user) {
+        user.password = newPass;
+        delete db.resetCodes[activeResetEmail];
+        DB.save(db);
+        bootstrap.Modal.getInstance(document.getElementById('forgotPasswordModal')).hide();
+        document.getElementById('fpStep2Form').reset();
+        document.getElementById('fpStep2Form').classList.add('d-none');
+        document.getElementById('fpStep1Form').classList.remove('d-none');
+        Swal.fire({
+          icon: 'success',
+          title: 'পাসওয়ার্ড পরিবর্তিত হয়েছে!',
+          text: 'এখন নতুন পাসওয়ার্ড দিয়ে লগইন করুন।',
+          confirmButtonColor: '#10b981'
+        });
+      }
+    });
+  </script>
+</body>
+</html>
