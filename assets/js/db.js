@@ -383,30 +383,98 @@ function getInitialDatabase() {
 }
 
 const DB = {
-  load() {
+  _cache: null,
+  _lastHash: '',
+  storageMode: 'connecting',
+
+  _readLocalFallback() {
     try {
       const raw = localStorage.getItem(DOSB_STORAGE_KEY);
-      if (!raw) {
-        const init = getInitialDatabase();
-        this.save(init);
-        return init;
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.customers && parsed.services) return parsed;
       }
-      const parsed = JSON.parse(raw);
-      if (!parsed.customers || !parsed.services) {
-        const init = getInitialDatabase();
-        this.save(init);
-        return init;
+    } catch (e) {}
+    return getInitialDatabase();
+  },
+
+  load() {
+    if (this._cache) return this._cache;
+    this._cache = this._readLocalFallback();
+    return this._cache;
+  },
+
+  async syncFromServer() {
+    try {
+      const res = await fetch('/api/db?t=' + Date.now(), {
+        method: 'GET',
+        cache: 'no-store',
+        headers: { 'Accept': 'application/json' }
+      });
+      if (!res.ok) throw new Error('API status ' + res.status);
+      const json = await res.json();
+      if (json && json.ok) {
+        this.storageMode = json.storage || 'kv';
+        if (json.empty) {
+          // Seed initial live database to Cloudflare KV once
+          const init = getInitialDatabase();
+          this._cache = init;
+          try { localStorage.setItem(DOSB_STORAGE_KEY, JSON.stringify(init)); } catch (e) {}
+          await this.saveAsync(init);
+          return true;
+        }
+        if (json.data && json.data.customers && json.data.services) {
+          const serialized = JSON.stringify(json.data);
+          const changed = serialized !== this._lastHash;
+          this._lastHash = serialized;
+          this._cache = json.data;
+          try { localStorage.setItem(DOSB_STORAGE_KEY, serialized); } catch (e) {}
+          return changed;
+        }
       }
-      return parsed;
-    } catch (e) {
-      const init = getInitialDatabase();
-      this.save(init);
-      return init;
+    } catch (err) {
+      this.storageMode = 'local';
     }
+    this.load();
+    return false;
   },
 
   save(data) {
-    localStorage.setItem(DOSB_STORAGE_KEY, JSON.stringify(data));
+    this._cache = data;
+    const serialized = JSON.stringify(data);
+    this._lastHash = serialized;
+    try { localStorage.setItem(DOSB_STORAGE_KEY, serialized); } catch (e) {}
+    // Push live to Cloudflare KV (/api/db)
+    try {
+      fetch('/api/db', {
+        method: 'POST',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data })
+      }).then(r => r.json()).then(j => {
+        if (j && j.ok && j.storage) this.storageMode = j.storage;
+      }).catch(() => {});
+    } catch (e) {}
+  },
+
+  async saveAsync(data) {
+    this._cache = data;
+    const serialized = JSON.stringify(data);
+    this._lastHash = serialized;
+    try { localStorage.setItem(DOSB_STORAGE_KEY, serialized); } catch (e) {}
+    try {
+      const res = await fetch('/api/db', {
+        method: 'POST',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data })
+      });
+      const j = await res.json();
+      if (j && j.ok && j.storage) this.storageMode = j.storage;
+      return !!(j && j.ok);
+    } catch (e) {
+      return false;
+    }
   },
 
   getSession() {

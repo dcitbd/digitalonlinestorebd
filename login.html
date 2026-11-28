@@ -140,10 +140,12 @@
       btn.innerHTML = isPass ? '<i class="fas fa-eye-slash"></i>' : '<i class="fas fa-eye"></i>';
     }
 
-    document.getElementById('customerLoginForm').addEventListener('submit', function (e) {
+    DB.syncFromServer();
+    document.getElementById('customerLoginForm').addEventListener('submit', async function (e) {
       e.preventDefault();
       const email = document.getElementById('loginEmail').value.trim().toLowerCase();
       const password = document.getElementById('loginPassword').value;
+      await DB.syncFromServer();
       const db = DB.load();
       const user = db.customers.find(c => c.email.toLowerCase() === email && c.password === password);
 
@@ -197,6 +199,7 @@
     document.getElementById('fpStep1Form').addEventListener('submit', async function (e) {
       e.preventDefault();
       const email = document.getElementById('fpEmail').value.trim().toLowerCase();
+      await DB.syncFromServer();
       const db = DB.load();
       const user = db.customers.find(c => c.email.toLowerCase() === email);
       if (!user) {
@@ -213,7 +216,7 @@
         code,
         expiresAt: Date.now() + 15 * 60 * 1000
       };
-      DB.save(db);
+      await DB.saveAsync(db);
       activeResetEmail = email;
 
       // Dispatch email via FormSubmit relay
@@ -239,7 +242,7 @@
     });
 
     // Forgot Password Step 2: Verify 10-Digit Code & Save New Password
-    document.getElementById('fpStep2Form').addEventListener('submit', function (e) {
+    document.getElementById('fpStep2Form').addEventListener('submit', async function (e) {
       e.preventDefault();
       const enteredCode = document.getElementById('fpCodeInput').value.trim();
       const newPass = document.getElementById('fpNewPassword').value;
@@ -265,7 +268,7 @@
       if (user) {
         user.password = newPass;
         delete db.resetCodes[activeResetEmail];
-        DB.save(db);
+        await DB.saveAsync(db);
         bootstrap.Modal.getInstance(document.getElementById('forgotPasswordModal')).hide();
         document.getElementById('fpStep2Form').reset();
         document.getElementById('fpStep2Form').classList.add('d-none');

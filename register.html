@@ -165,7 +165,8 @@
       setChk('chkSpec', res.checks.special);
     });
 
-    document.getElementById('registerForm').addEventListener('submit', function (e) {
+    DB.syncFromServer();
+    document.getElementById('registerForm').addEventListener('submit', async function (e) {
       e.preventDefault();
       const name = document.getElementById('regName').value.trim();
       const mobile = document.getElementById('regMobile').value.trim().replace(/\s+/g, '');
@@ -183,6 +184,7 @@
         return;
       }
 
+      await DB.syncFromServer();
       const db = DB.load();
       // Duplicate Mobile or Email Prevention
       const dupMobile = db.customers.find(c => c.mobile.replace(/\s+/g, '') === mobile);
@@ -219,7 +221,7 @@
         createdAt: new Date().toISOString()
       };
       db.customers.unshift(newCustomer);
-      DB.save(db);
+      await DB.saveAsync(db);
 
       Swal.fire({
         icon: 'success',

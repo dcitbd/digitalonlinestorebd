@@ -225,7 +225,7 @@
     enableRightClickProtection();
 
     let activeHomeCat = 'All';
-    const data = DB.load();
+    let data = DB.load();
 
     function renderHomeCategories() {
       const cats = ['All', ...new Set(data.homeProducts.map(p => p.category))];
@@ -319,6 +319,11 @@
     renderHomeCategories();
     renderHomeProducts();
     animateDigitalCounters();
+    DB.syncFromServer().then(() => {
+      data = DB.load();
+      renderHomeCategories();
+      renderHomeProducts();
+    });
   </script>
 </body>
 </html>

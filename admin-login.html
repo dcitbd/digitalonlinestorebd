@@ -73,10 +73,12 @@
       window.location.href = 'admin.html';
     }
 
-    document.getElementById('adminLoginForm').addEventListener('submit', function (e) {
+    DB.syncFromServer();
+    document.getElementById('adminLoginForm').addEventListener('submit', async function (e) {
       e.preventDefault();
       const email = document.getElementById('admEmail').value.trim().toLowerCase();
       const password = document.getElementById('admPassword').value;
+      await DB.syncFromServer();
       const db = DB.load();
       const admin = db.admins.find(a => a.email.toLowerCase() === email && a.password === password);
 

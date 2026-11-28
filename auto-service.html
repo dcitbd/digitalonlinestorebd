@@ -120,14 +120,16 @@
       }
     }
     updateHeader();
+    DB.syncFromServer().then(() => { updateHeader(); });
 
-    document.getElementById('autoGenerateForm').addEventListener('submit', function (e) {
+    document.getElementById('autoGenerateForm').addEventListener('submit', async function (e) {
       e.preventDefault();
       if (!service || service.status !== 'Active') {
         showToast('এই অটো সার্ভিসটি বর্তমানে বন্ধ আছে।', 'error');
         return;
       }
 
+      await DB.syncFromServer();
       const freshDb = DB.load();
       const freshCust = freshDb.customers.find(c => c.id === customer.id);
       const price = Number(service.discountPrice);
@@ -204,7 +206,7 @@
           'Completed',
           orderId
         );
-        DB.save(freshDb);
+        await DB.saveAsync(freshDb);
         updateHeader();
 
         document.getElementById('autoResultPreview').textContent = generatedText;
@@ -226,7 +228,7 @@
           'Refunded',
           orderId
         );
-        DB.save(freshDb);
+        await DB.saveAsync(freshDb);
         updateHeader();
         Swal.fire({
           icon: 'error',

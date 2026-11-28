@@ -777,5 +777,11 @@ document.getElementById('changePasswordForm').addEventListener('submit', functio
   showToast('পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে।', 'success');
 });
 
-// Init
+// Init + Live Server Sync (updates automatically across browsers)
 refreshCustomerDashboard();
+DB.syncFromServer().then(() => refreshCustomerDashboard());
+setInterval(() => {
+  DB.syncFromServer().then(changed => {
+    if (changed) refreshCustomerDashboard();
+  });
+}, 12000);
