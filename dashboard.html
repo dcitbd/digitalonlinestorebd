@@ -239,6 +239,490 @@
     @media (prefers-reduced-motion: reduce) {
       .service-view-btn { transition: none; }
     }
+
+
+    /* ------------------------------------------------------------------
+       CONSISTENT SERVICE CARD SIZING
+       Long service names/details are clamped with an ellipsis so every
+       item in the same view mode keeps exactly the same visual footprint.
+       ------------------------------------------------------------------ */
+    .service-grid[data-service-view] > [class*="col-"] {
+      display: flex;
+      align-items: stretch;
+      min-width: 0;
+    }
+    .service-grid[data-service-view] .service-item-card {
+      width: 100%;
+      min-width: 0;
+      height: 100%;
+      overflow: hidden;
+    }
+    .service-grid[data-service-view] .service-item-card h6,
+    .service-grid[data-service-view] .service-item-card p {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      text-overflow: ellipsis;
+    }
+    .service-grid[data-service-view] .service-item-card h6 {
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      height: 2.65em;
+      min-height: 2.65em;
+      max-height: 2.65em;
+      line-height: 1.32;
+      margin-bottom: .45rem !important;
+    }
+    .service-grid[data-service-view] .service-item-card p {
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      height: 2.8em;
+      min-height: 2.8em;
+      max-height: 2.8em;
+      line-height: 1.4;
+      margin-bottom: .55rem !important;
+    }
+    .service-grid[data-service-view] .service-item-card > .p-3 {
+      min-width: 0;
+      overflow: hidden;
+    }
+    .service-grid[data-service-view] .service-item-card .d-flex.justify-content-between {
+      min-width: 0;
+      overflow: hidden;
+    }
+    .service-grid[data-service-view] .service-item-card .d-flex.justify-content-between > div {
+      min-width: 0;
+      overflow: hidden;
+    }
+    .service-grid[data-service-view] .service-item-card .d-flex.justify-content-between .badge {
+      max-width: 44%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .service-grid[data-service-view] .service-item-card > .p-3 > .btn {
+      min-height: 38px;
+      max-height: 38px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Regular card mode: equal-height cards, image, title and detail slots. */
+    .service-grid[data-service-view="card"] .service-item-card {
+      height: 382px;
+    }
+    .service-grid[data-service-view="card"] .service-item-card > .position-relative {
+      flex: 0 0 155px;
+      height: 155px;
+      overflow: hidden;
+    }
+    .service-grid[data-service-view="card"] .service-item-card > .p-3 {
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      padding: .9rem !important;
+    }
+    .service-grid[data-service-view="card"] .service-item-card h6 { flex: 0 0 2.65em; }
+    .service-grid[data-service-view="card"] .service-item-card p { flex: 0 0 2.8em; }
+    .service-grid[data-service-view="card"] .service-item-card .d-flex.justify-content-between {
+      flex: 0 0 48px;
+      min-height: 48px;
+      margin-bottom: .55rem !important;
+    }
+
+    /* Compact 1–1.5 inch preview: equal card height at all widths. */
+    .service-grid[data-service-view="compact"] .service-item-card {
+      height: 342px;
+    }
+    .service-grid[data-service-view="compact"] .service-item-card > .position-relative {
+      flex: 0 0 112px;
+      height: 112px;
+      overflow: hidden;
+    }
+    .service-grid[data-service-view="compact"] .service-item-card > .p-3 {
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      padding: .78rem !important;
+    }
+    .service-grid[data-service-view="compact"] .service-item-card h6 { flex: 0 0 2.65em; }
+    .service-grid[data-service-view="compact"] .service-item-card p { flex: 0 0 2.8em; }
+    .service-grid[data-service-view="compact"] .service-item-card .d-flex.justify-content-between {
+      flex: 0 0 46px;
+      min-height: 46px;
+      margin-bottom: .45rem !important;
+    }
+
+    /* Horizontal list: fixed row height with separately clamped text. */
+    .service-grid[data-service-view="list"] .service-item-card {
+      height: 166px;
+      min-height: 166px;
+      max-height: 166px;
+    }
+    .service-grid[data-service-view="list"] .service-item-card > .position-relative {
+      flex: 0 0 132px;
+      width: 132px;
+      height: 166px;
+      min-height: 166px;
+      overflow: hidden;
+    }
+    .service-grid[data-service-view="list"] .service-item-card .service-thumb {
+      width: 132px;
+      height: 166px;
+      min-height: 166px;
+      object-fit: cover;
+    }
+    .service-grid[data-service-view="list"] .service-item-card > .p-3 {
+      display: grid !important;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-rows: 18px 2.55em minmax(0, 1fr) 36px;
+      align-items: center;
+      gap: 3px 12px;
+      min-width: 0;
+      height: 166px;
+      padding: .55rem .9rem !important;
+      overflow: hidden;
+    }
+    .service-grid[data-service-view="list"] .service-item-card > .p-3 > small {
+      grid-column: 1;
+      grid-row: 1;
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      margin: 0 !important;
+    }
+    .service-grid[data-service-view="list"] .service-item-card > .p-3 > h6 {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      width: 100%;
+      height: 2.55em;
+      min-height: 2.55em;
+      max-height: 2.55em;
+      margin: 0 !important;
+    }
+    .service-grid[data-service-view="list"] .service-item-card > .p-3 > p {
+      grid-column: 1 / -1;
+      grid-row: 3;
+      width: 100%;
+      height: 2.8em;
+      min-height: 2.8em;
+      max-height: 2.8em;
+      margin: 0 !important;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+    }
+    .service-grid[data-service-view="list"] .service-item-card > .p-3 > .d-flex.justify-content-between {
+      grid-column: 2;
+      grid-row: 1;
+      display: flex;
+      justify-content: flex-end !important;
+      gap: 6px;
+      min-width: 0;
+      margin: 0 !important;
+    }
+    .service-grid[data-service-view="list"] .service-item-card > .p-3 > .btn {
+      grid-column: 1 / -1;
+      grid-row: 4;
+      justify-self: end;
+      width: auto !important;
+      min-width: 150px;
+      max-width: 100%;
+      min-height: 34px;
+      max-height: 34px;
+      margin: 0 !important;
+      padding: .35rem .75rem;
+    }
+
+    /* Image-less cards retain the same dimensions and all existing actions. */
+    .service-grid[data-service-view="no-image"] .service-item-card {
+      height: 318px;
+    }
+    .service-grid[data-service-view="no-image"] .service-item-card > .position-relative {
+      flex: 0 0 36px;
+      height: 36px;
+      min-height: 36px;
+      padding: 10px 13px 0;
+    }
+    .service-grid[data-service-view="no-image"] .service-item-card > .p-3 {
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      padding: .55rem .95rem .9rem !important;
+    }
+    .service-grid[data-service-view="no-image"] .service-item-card h6 { flex: 0 0 2.65em; }
+    .service-grid[data-service-view="no-image"] .service-item-card p { flex: 0 0 2.8em; }
+    .service-grid[data-service-view="no-image"] .service-item-card .d-flex.justify-content-between {
+      flex: 0 0 48px;
+      min-height: 48px;
+      margin-bottom: .55rem !important;
+    }
+
+    @media (max-width: 767.98px) {
+      .service-grid[data-service-view="card"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+      .service-grid[data-service-view="card"] .service-item-card { height: 348px; }
+      .service-grid[data-service-view="card"] .service-item-card > .position-relative { flex-basis: 122px; height: 122px; }
+      .service-grid[data-service-view="card"] .service-thumb { height: 122px; }
+      .service-grid[data-service-view="card"] .service-item-card > .p-3 { padding: .7rem !important; }
+      .service-grid[data-service-view="compact"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+      .service-grid[data-service-view="compact"] .service-item-card { height: 326px; }
+      .service-grid[data-service-view="compact"] .service-item-card > .position-relative { flex-basis: 96px; height: 96px; }
+      .service-grid[data-service-view="compact"] .service-thumb { height: 96px; }
+      .service-grid[data-service-view="compact"] .service-item-card > .p-3 { padding: .65rem !important; }
+      .service-grid[data-service-view="no-image"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+      .service-grid[data-service-view="no-image"] .service-item-card { height: 306px; }
+      .service-grid[data-service-view="list"] .service-item-card { height: 154px; min-height: 154px; max-height: 154px; }
+      .service-grid[data-service-view="list"] .service-item-card > .position-relative { flex-basis: 94px; width: 94px; height: 154px; min-height: 154px; }
+      .service-grid[data-service-view="list"] .service-item-card .service-thumb { width: 94px; height: 154px; min-height: 154px; }
+      .service-grid[data-service-view="list"] .service-item-card > .p-3 { height: 154px; padding: .45rem .55rem !important; grid-template-rows: 16px 2.5em minmax(0, 1fr) 32px; gap: 2px 5px; }
+      .service-grid[data-service-view="list"] .service-item-card > .p-3 > .d-flex.justify-content-between .font-digital { font-size: .9rem !important; }
+      .service-grid[data-service-view="list"] .service-item-card > .p-3 > .d-flex.justify-content-between .badge { display: none; }
+      .service-grid[data-service-view="list"] .service-item-card > .p-3 > .btn { min-width: 0; min-height: 30px; max-height: 30px; padding: .2rem .5rem; font-size: .68rem; }
+      .recharge-heading { align-items: flex-start; flex-direction: column; }
+      .recharge-secure-chip { align-self: flex-start; }
+      .recharge-main-panel, .recharge-history-panel { padding: 1rem !important; }
+    }
+    @media (max-width: 420px) {
+      .service-grid[data-service-view="card"],
+      .service-grid[data-service-view="compact"],
+      .service-grid[data-service-view="no-image"] { grid-template-columns: minmax(0, 1fr); }
+      .service-grid[data-service-view="card"] .service-item-card { height: 360px; }
+      .service-grid[data-service-view="compact"] .service-item-card { height: 336px; }
+      .service-grid[data-service-view="no-image"] .service-item-card { height: 306px; }
+      .service-grid[data-service-view="list"] .service-item-card > .position-relative { flex-basis: 78px; width: 78px; }
+      .service-grid[data-service-view="list"] .service-item-card .service-thumb { width: 78px; }
+    }
+
+    /* ------------------------------------------------------------------
+       DIGITAL WALLET / RECHARGE VISUAL REDESIGN (UI only)
+       ------------------------------------------------------------------ */
+    .recharge-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+      padding: 1.15rem 1.3rem;
+      border: 1px solid rgba(0, 210, 255, .22);
+      border-radius: 18px;
+      background: linear-gradient(115deg, rgba(0, 190, 230, .09), rgba(16, 185, 129, .055));
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.035), 0 12px 35px rgba(0,0,0,.08);
+    }
+    .recharge-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      color: var(--accent-cyan);
+      font: 700 .68rem/1.2 var(--font-code, monospace);
+      letter-spacing: .12em;
+    }
+    .recharge-secure-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 10px 13px;
+      border: 1px solid rgba(16,185,129,.35);
+      border-radius: 999px;
+      background: rgba(16,185,129,.1);
+      color: #10b981;
+      font: 700 .68rem/1 var(--font-code, monospace);
+      letter-spacing: .08em;
+      white-space: nowrap;
+    }
+    .recharge-main-panel {
+      position: relative;
+      overflow: hidden;
+      border-color: rgba(0, 198, 255, .24) !important;
+      background: radial-gradient(circle at 100% 0%, rgba(0,198,255,.095), transparent 36%), var(--bg-card) !important;
+      box-shadow: 0 18px 45px rgba(0,0,0,.12), inset 0 1px 0 rgba(255,255,255,.035);
+    }
+    .recharge-main-panel::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 10%;
+      right: 10%;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, #00d9ff, #10b981, transparent);
+      opacity: .8;
+    }
+    .recharge-balance-hero {
+      position: relative;
+      overflow: hidden;
+      min-height: 126px;
+      padding: 1.25rem 1.35rem !important;
+      border: 1px solid rgba(0,229,255,.38);
+      background: linear-gradient(125deg, #071a32 0%, #0b3955 52%, #07524b 100%);
+      box-shadow: 0 12px 28px rgba(0, 160, 190, .17), inset 0 1px 0 rgba(255,255,255,.09);
+      color: #f2fbff;
+    }
+    .recharge-balance-hero::after {
+      content: "";
+      position: absolute;
+      width: 180px;
+      height: 180px;
+      right: -38px;
+      top: -82px;
+      border: 1px solid rgba(255,255,255,.16);
+      border-radius: 50%;
+      box-shadow: 0 0 0 18px rgba(255,255,255,.035), 0 0 0 38px rgba(255,255,255,.025);
+      pointer-events: none;
+    }
+    .recharge-balance-hero small { color: rgba(234,248,255,.75) !important; letter-spacing: .04em; }
+    .recharge-balance-hero .digital-number {
+      color: #62f5c1 !important;
+      font-size: clamp(1.8rem, 4vw, 2.5rem);
+      text-shadow: 0 0 22px rgba(16,240,177,.22);
+    }
+    .recharge-balance-hero > i { color: #75e9ff !important; filter: drop-shadow(0 0 12px rgba(0,229,255,.35)); }
+    .recharge-info-alert {
+      border: 1px solid rgba(0,198,255,.22) !important;
+      border-radius: 12px;
+      background: rgba(0,198,255,.065) !important;
+    }
+    #rechargeStep1Form .form-label,
+    #rechargeStep2Form .form-label { font-weight: 700; font-size: .84rem; }
+    #rechargeStep1Form .input-group,
+    #rechargeStep2Form .form-control,
+    #rechargeStep2Form .form-select { filter: drop-shadow(0 5px 12px rgba(0,0,0,.06)); }
+    #rchAmount { min-height: 52px; font-size: 1.25rem; font-weight: 800; }
+    .recharge-quick-amount {
+      min-width: 74px;
+      padding: .55rem .85rem !important;
+      border-radius: 10px !important;
+      border-color: rgba(0,198,255,.28) !important;
+      background: rgba(0,198,255,.055) !important;
+      color: var(--text-primary) !important;
+      font-family: var(--font-digital, monospace);
+      font-weight: 800;
+      transition: transform .18s ease, background .18s ease, border-color .18s ease;
+    }
+    .recharge-quick-amount:hover {
+      transform: translateY(-2px);
+      border-color: rgba(0,229,255,.7) !important;
+      background: rgba(0,198,255,.14) !important;
+      color: var(--accent-cyan) !important;
+    }
+    #rechargeStep1Form > button[type="submit"] {
+      min-height: 48px;
+      border: 0;
+      border-radius: 12px;
+      background: linear-gradient(105deg, #087fb7, #08a6c7 55%, #0ca678);
+      box-shadow: 0 9px 22px rgba(0,160,190,.2);
+      font-weight: 800;
+      letter-spacing: .02em;
+    }
+    #rechargeStep1Form > button[type="submit"]:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .recharge-history-panel {
+      border-color: rgba(168,85,247,.22) !important;
+      background: radial-gradient(circle at 100% 0%, rgba(168,85,247,.08), transparent 36%), var(--bg-card) !important;
+      box-shadow: 0 18px 45px rgba(0,0,0,.1);
+    }
+    .recharge-history-heading {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 1rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .recharge-history-icon {
+      display: grid;
+      place-items: center;
+      width: 42px;
+      height: 42px;
+      flex: 0 0 42px;
+      border: 1px solid rgba(168,85,247,.32);
+      border-radius: 13px;
+      background: rgba(168,85,247,.12);
+      color: #b78cff;
+      font-size: 1.1rem;
+    }
+    .recharge-history-heading > div { min-width: 0; flex: 1; }
+    .recharge-history-live {
+      padding: 6px 9px;
+      border: 1px solid rgba(16,185,129,.3);
+      border-radius: 7px;
+      color: #10b981;
+      background: rgba(16,185,129,.08);
+      font: 800 .62rem/1 var(--font-code, monospace);
+      letter-spacing: .1em;
+    }
+    .recharge-history-panel .table-responsive { border-radius: 12px; }
+    .recharge-history-panel .table-dev thead th { white-space: nowrap; font-size: .75rem; }
+
+    /* ------------------------------------------------------------------
+       DIGITAL PAGINATION - customer orders and notifications, 20 per page
+       ------------------------------------------------------------------ */
+    .dosbd-pagination-wrap {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 1.15rem;
+      padding: 13px 15px;
+      border: 1px solid rgba(0,198,255,.22);
+      border-radius: 15px;
+      background: linear-gradient(110deg, rgba(0,198,255,.065), rgba(13,148,136,.045));
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.035), 0 8px 24px rgba(0,0,0,.07);
+    }
+    .dosbd-pagination-wrap.is-visible { display: flex; }
+    .dosbd-pagination-meta { display: flex; flex-direction: column; gap: 3px; min-width: 140px; }
+    .dosbd-pagination-meta strong { color: var(--text-primary); font-size: .82rem; }
+    .dosbd-pagination-meta small { color: var(--text-secondary); font-size: .7rem; }
+    .dosbd-pagination-controls { display: flex; align-items: center; justify-content: flex-end; gap: 5px; flex-wrap: wrap; }
+    .dosbd-page-btn {
+      display: inline-grid;
+      place-items: center;
+      min-width: 35px;
+      height: 35px;
+      padding: 0 9px;
+      border: 1px solid var(--border-color);
+      border-radius: 9px;
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      font: 700 .78rem/1 var(--font-code, monospace);
+      cursor: pointer;
+      transition: transform .16s ease, color .16s ease, border-color .16s ease, background .16s ease, box-shadow .16s ease;
+    }
+    .dosbd-page-btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      color: var(--accent-cyan);
+      border-color: rgba(0,198,255,.6);
+      box-shadow: 0 5px 14px rgba(0,198,255,.12);
+    }
+    .dosbd-page-btn.is-active {
+      color: #fff;
+      border-color: transparent;
+      background: linear-gradient(135deg, #087fb7, #08a6c7 65%, #0ca678);
+      box-shadow: 0 5px 14px rgba(0,160,190,.22);
+    }
+    .dosbd-page-btn:disabled { opacity: .35; cursor: not-allowed; }
+    .dosbd-page-ellipsis { min-width: 22px; color: var(--text-secondary); text-align: center; font-weight: 800; }
+    .dosbd-pagination-total {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      margin-left: 5px;
+      padding: 7px 9px;
+      border: 1px solid rgba(16,185,129,.25);
+      border-radius: 8px;
+      background: rgba(16,185,129,.07);
+      color: #10b981;
+      font: 800 .66rem/1 var(--font-code, monospace);
+      white-space: nowrap;
+    }
+    @media (max-width: 575.98px) {
+      .dosbd-pagination-wrap { align-items: stretch; padding: 11px; }
+      .dosbd-pagination-meta { width: 100%; }
+      .dosbd-pagination-controls { justify-content: center; width: 100%; }
+      .dosbd-page-btn { min-width: 32px; height: 33px; padding: 0 7px; }
+      .dosbd-pagination-total { margin-left: 0; }
+    }
+
   </style>
 </head>
 <body>
@@ -256,7 +740,7 @@
   <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="toggleMobileSidebar(false)"></div>
 
   <div class="app-wrapper">
-    <!---- Sidebar---->
+    <!-- Sidebar -->
     <aside class="app-sidebar" id="appSidebar">
       <div class="sidebar-brand">
         <img src="assets/img/logo.jpg" alt="Logo" class="brand-logo-img" style="width:38px;height:38px;">
@@ -460,10 +944,18 @@
 
         <!-- 2. BALANCE RECHARGE SECTION -->
         <section id="sec-recharge" class="view-section">
-          <div class="row g-4">
+          <div class="recharge-heading">
+            <div>
+              <span class="recharge-eyebrow"><i class="fas fa-satellite-dish me-2"></i>DIGITAL WALLET / SECURE PAYMENT</span>
+              <h4 class="fw-bold mb-1 mt-2">ব্যালেন্স রিচার্জ সেন্টার</h4>
+              <p class="text-secondary small mb-0">নিরাপদ পেমেন্টের মাধ্যমে আপনার ওয়ালেটে ব্যালেন্স যোগ করুন</p>
+            </div>
+            <div class="recharge-secure-chip"><i class="fas fa-shield-halved"></i><span>SECURE GATEWAY</span><i class="fas fa-signal"></i></div>
+          </div>
+          <div class="row g-4 recharge-layout">
             <div class="col-lg-6">
-              <div class="dev-card p-4">
-                <div class="d-flex justify-content-between align-items-center p-3 rounded-3 mb-4" style="background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);">
+              <div class="dev-card p-4 recharge-main-panel">
+                <div class="d-flex justify-content-between align-items-center p-3 rounded-3 mb-4 recharge-balance-hero">
                   <div>
                     <small class="text-secondary d-block">আপনার বর্তমান ব্যালেন্স</small>
                     <div class="digital-number text-success" id="rechargeCurrentBalance">৳0</div>
@@ -471,7 +963,7 @@
                   <i class="fas fa-wallet fa-2x text-success opacity-75"></i>
                 </div>
 
-                <div class="alert alert-info py-2 small mb-3">
+                <div class="alert alert-info py-2 small mb-3 recharge-info-alert">
                   <i class="fas fa-info-circle me-1"></i> এই ড্যাশবোর্ডের সকল সার্ভিস নিতে অগ্রিম অ্যাকাউন্টে ব্যালেন্স থাকা আবশ্যক।
                 </div>
 
@@ -485,10 +977,10 @@
                     </div>
                   </div>
                   <div class="d-flex flex-wrap gap-2 mb-3">
-                    <button type="button" class="btn btn-sm btn-cyber-outline" onclick="setQuickRecharge(200)">৳200</button>
-                    <button type="button" class="btn btn-sm btn-cyber-outline" onclick="setQuickRecharge(500)">৳500</button>
-                    <button type="button" class="btn btn-sm btn-cyber-outline" onclick="setQuickRecharge(1000)">৳1000</button>
-                    <button type="button" class="btn btn-sm btn-cyber-outline" onclick="setQuickRecharge(2000)">৳2000</button>
+                    <button type="button" class="btn btn-sm btn-cyber-outline recharge-quick-amount" onclick="setQuickRecharge(200)">৳200</button>
+                    <button type="button" class="btn btn-sm btn-cyber-outline recharge-quick-amount" onclick="setQuickRecharge(500)">৳500</button>
+                    <button type="button" class="btn btn-sm btn-cyber-outline recharge-quick-amount" onclick="setQuickRecharge(1000)">৳1000</button>
+                    <button type="button" class="btn btn-sm btn-cyber-outline recharge-quick-amount" onclick="setQuickRecharge(2000)">৳2000</button>
                   </div>
                   <button type="submit" class="btn btn-cyber w-100 py-2">
                     <i class="fas fa-arrow-right me-2"></i> রিচার্জ করুন
@@ -535,8 +1027,8 @@
 
             <!-- Recharge History -->
             <div class="col-lg-6">
-              <div class="dev-card p-4 h-100">
-                <h6 class="fw-bold mb-3"><i class="fas fa-history text-info me-2"></i>রিচার্জ রিকোয়েস্ট হিস্ট্রি</h6>
+              <div class="dev-card p-4 h-100 recharge-history-panel">
+                <div class="recharge-history-heading"><span class="recharge-history-icon"><i class="fas fa-clock-rotate-left"></i></span><div><h6 class="fw-bold mb-0">রিচার্জ রিকোয়েস্ট হিস্ট্রি</h6><small class="text-secondary">আপনার সাম্প্রতিক পেমেন্ট রেকর্ড</small></div><span class="recharge-history-live">HISTORY</span></div>
                 <div class="table-responsive">
                   <table class="table table-dev">
                     <thead>
@@ -682,6 +1174,7 @@
                 <tbody id="custOrdersTableBody"></tbody>
               </table>
             </div>
+            <div id="custOrdersPagination" class="dosbd-pagination-wrap" aria-label="অর্ডার লিস্ট পেজ নেভিগেশন"></div>
           </div>
         </section>
 
@@ -698,6 +1191,7 @@
             </div>
             <div class="counter-filter-bar" id="notifCounterFilters"></div>
             <div id="notificationsListWrap" class="d-flex flex-column gap-3"></div>
+            <div id="notificationsPagination" class="dosbd-pagination-wrap" aria-label="নোটিফিকেশন পেজ নেভিগেশন"></div>
           </div>
         </section>
 
@@ -924,5 +1418,145 @@
       });
     })();
   </script>
+
+  <script>
+    // UI-only pagination for customer orders and notifications.
+    // Existing dashboard.js still owns all data, filtering, actions and DB operations.
+    (function () {
+      'use strict';
+      const PAGE_SIZE = 20;
+      const state = { orders: 1, notifications: 1 };
+      const configs = {
+        orders: {
+          source: function () {
+            const tbody = document.getElementById('custOrdersTableBody');
+            if (!tbody) return [];
+            return Array.from(tbody.rows).filter(function (row) {
+              return !row.querySelector('td[colspan]');
+            });
+          },
+          target: 'custOrdersPagination',
+          label: 'অর্ডার'
+        },
+        notifications: {
+          source: function () {
+            const wrap = document.getElementById('notificationsListWrap');
+            if (!wrap) return [];
+            return Array.from(wrap.children).filter(function (item) {
+              return item.matches('.d-flex.gap-3.align-items-start');
+            });
+          },
+          target: 'notificationsPagination',
+          label: 'নোটিফিকেশন'
+        }
+      };
+
+      function getPageNumbers(current, total) {
+        if (total <= 7) return Array.from({ length: total }, function (_, index) { return index + 1; });
+        if (current <= 3) return [1, 2, 3, '…', total - 1, total];
+        if (current >= total - 2) return [1, 2, '…', total - 2, total - 1, total];
+        return [1, '…', current - 1, current, current + 1, '…', total];
+      }
+
+      function pageButton(label, page, options) {
+        const opts = options || {};
+        return '<button type="button" class="dosbd-page-btn' + (opts.active ? ' is-active' : '') + '" data-page="' + page + '"' +
+          (opts.disabled ? ' disabled' : '') + (opts.active ? ' aria-current="page"' : '') +
+          ' aria-label="' + opts.aria + '" title="' + opts.aria + '">' + label + '</button>';
+      }
+
+      function render(kind) {
+        const cfg = configs[kind];
+        const holder = document.getElementById(cfg.target);
+        if (!holder) return;
+
+        const items = cfg.source();
+        const totalItems = items.length;
+        const totalPages = Math.ceil(totalItems / PAGE_SIZE);
+
+        if (totalPages <= 1) {
+          state[kind] = 1;
+          items.forEach(function (item) { item.hidden = false; });
+          holder.classList.remove('is-visible');
+          holder.innerHTML = '';
+          return;
+        }
+
+        state[kind] = Math.max(1, Math.min(state[kind], totalPages));
+        const current = state[kind];
+        const start = (current - 1) * PAGE_SIZE;
+        const end = Math.min(start + PAGE_SIZE, totalItems);
+
+        items.forEach(function (item, index) {
+          item.hidden = index < start || index >= end;
+        });
+
+        const numberButtons = getPageNumbers(current, totalPages).map(function (page) {
+          if (page === '…') return '<span class="dosbd-page-ellipsis" aria-hidden="true">…</span>';
+          return pageButton(String(page), page, {
+            active: page === current,
+            aria: 'পৃষ্ঠা ' + page
+          });
+        }).join('');
+
+        holder.innerHTML =
+          '<div class="dosbd-pagination-meta">' +
+            '<strong>' + cfg.label + ' ' + (start + 1) + '–' + end + ' / ' + totalItems + '</strong>' +
+            '<small>প্রতি পেজে সর্বোচ্চ ' + PAGE_SIZE + 'টি ' + cfg.label + ' দেখানো হচ্ছে</small>' +
+          '</div>' +
+          '<div class="dosbd-pagination-controls">' +
+            pageButton('<i class="fas fa-chevron-left"></i>', current - 1, { disabled: current === 1, aria: 'আগের পৃষ্ঠা' }) +
+            numberButtons +
+            pageButton('<i class="fas fa-chevron-right"></i>', current + 1, { disabled: current === totalPages, aria: 'পরের পৃষ্ঠা' }) +
+            '<span class="dosbd-pagination-total"><i class="fas fa-layer-group"></i> PAGE ' + current + ' / ' + totalPages + '</span>' +
+          '</div>';
+        holder.classList.add('is-visible');
+      }
+
+      function attachPager(kind) {
+        const holder = document.getElementById(configs[kind].target);
+        if (!holder) return;
+        holder.addEventListener('click', function (event) {
+          const button = event.target.closest('button[data-page]');
+          if (!button || button.disabled) return;
+          const page = Number(button.getAttribute('data-page'));
+          if (!Number.isFinite(page)) return;
+          state[kind] = page;
+          render(kind);
+        });
+      }
+
+      function observe(sourceId, kind) {
+        const source = document.getElementById(sourceId);
+        if (!source || !window.MutationObserver) return;
+        let queued = false;
+        const observer = new MutationObserver(function () {
+          if (queued) return;
+          queued = true;
+          requestAnimationFrame(function () {
+            queued = false;
+            render(kind);
+          });
+        });
+        observer.observe(source, { childList: true, subtree: false });
+      }
+
+      // Filtering changes the current result set, so begin from its first page.
+      const orderFilters = document.getElementById('custOrderCounterFilters');
+      if (orderFilters) orderFilters.addEventListener('click', function () { state.orders = 1; }, true);
+      const notifFilters = document.getElementById('notifCounterFilters');
+      if (notifFilters) notifFilters.addEventListener('click', function () { state.notifications = 1; }, true);
+      const notifDate = document.getElementById('notifDateFilter');
+      if (notifDate) notifDate.addEventListener('change', function () { state.notifications = 1; }, true);
+
+      attachPager('orders');
+      attachPager('notifications');
+      observe('custOrdersTableBody', 'orders');
+      observe('notificationsListWrap', 'notifications');
+      render('orders');
+      render('notifications');
+    })();
+  </script>
+
 </body>
 </html>
