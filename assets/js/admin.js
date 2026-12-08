@@ -13,6 +13,9 @@ let admCustFilter = 'All';
 let admOrdFilter = 'All';
 let admSrvFilter = 'All';
 let admPayFilter = 'All';
+let admMsgFilter = 'All';
+let admMsgPage = 1;
+let admMsgSearch = '';
 let uploadedServiceImgData = '';
 let admMainChartInst = null;
 let admCustChartInst = null;
@@ -26,6 +29,7 @@ const ADM_TITLES = {
   'home-products': 'হোম পেজ প্রোডাক্ট',
   payments: 'পেমেন্ট রিকোয়েস্ট',
   blocklist: 'ব্লক লিস্ট',
+  messages: 'মেসেজ ইনবক্স',
   settings: 'অডিও ও সেটিংস'
 };
 
@@ -64,6 +68,9 @@ function refreshAdminPanel() {
   document.getElementById('sbPendingCustBadge').textContent = pendingCust;
   document.getElementById('sbPendingOrdBadge').textContent = pendingOrd;
   document.getElementById('sbPendingPayBadge').textContent = pendingPay;
+  const allTickets = Array.isArray(db.tickets) ? db.tickets : [];
+  const messageBadge = document.getElementById('sbMessagesBadge');
+  if (messageBadge) messageBadge.textContent = allTickets.length;
 
   // Dashboard Stats
   const totalRevenue = db.orders
@@ -86,6 +93,7 @@ function refreshAdminPanel() {
   renderAdminHomeProducts(db);
   renderAdminPayments(db);
   renderAdminBlocklist(db);
+  renderAdminMessages(db);
   populateSettingsForms(db);
 }
 
@@ -1114,6 +1122,160 @@ function renderAdminBlocklist(db) {
       </td>
     </tr>
   `).join('');
+}
+
+// ============================================================================
+// 6B. MESSAGE INBOX (Homepage Contact + Customer Dashboard Support Tickets)
+// ============================================================================
+const ADM_MESSAGE_PAGE_SIZE = 20;
+
+function getAdminMessageSource(ticket) {
+  return ticket && ticket.source === 'home-contact' ? 'home-contact' : 'customer-support';
+}
+
+function setAdmMsgFilter(filter) {
+  admMsgFilter = filter;
+  admMsgPage = 1;
+  renderAdminMessages(DB.load());
+}
+
+function searchAdminMessages(value) {
+  admMsgSearch = String(value || '').trim().toLowerCase();
+  admMsgPage = 1;
+  renderAdminMessages(DB.load());
+}
+
+function setAdmMsgPage(page) {
+  admMsgPage = Math.max(1, Number(page) || 1);
+  renderAdminMessages(DB.load());
+}
+
+function renderAdminMessages(db) {
+  const filtersEl = document.getElementById('admMessagesFilters');
+  const tbody = document.getElementById('admMessagesBody');
+  const pager = document.getElementById('admMessagesPagination');
+  if (!filtersEl || !tbody || !pager) return;
+
+  const tickets = Array.isArray(db.tickets) ? db.tickets : [];
+  const filterDefs = [
+    { key: 'All', label: 'সকল মেসেজ' },
+    { key: 'home-contact', label: 'হোমপেজ Contact' },
+    { key: 'customer-support', label: 'কাস্টমার সাপোর্ট' }
+  ];
+
+  filtersEl.innerHTML = filterDefs.map(def => {
+    const count = def.key === 'All'
+      ? tickets.length
+      : tickets.filter(ticket => getAdminMessageSource(ticket) === def.key).length;
+    return `<button type="button" class="counter-filter-btn ${admMsgFilter === def.key ? 'active' : ''}" onclick="setAdmMsgFilter('${def.key}')">
+      <span>${def.label}</span><span class="counter-badge-num">${count}</span>
+    </button>`;
+  }).join('');
+
+  const searchInput = document.getElementById('admMessagesSearch');
+  if (searchInput && searchInput.value !== admMsgSearch) searchInput.value = admMsgSearch;
+
+  const customerForTicket = ticket => (db.customers || []).find(customer =>
+    (ticket.customerId && customer.id === ticket.customerId) ||
+    (ticket.customerEmail && String(customer.email || '').toLowerCase() === String(ticket.customerEmail).toLowerCase())
+  );
+
+  const query = admMsgSearch;
+  const filtered = tickets.filter(ticket => {
+    if (admMsgFilter !== 'All' && getAdminMessageSource(ticket) !== admMsgFilter) return false;
+    if (!query) return true;
+    const customer = customerForTicket(ticket);
+    const haystack = [
+      ticket.id, ticket.customerId, ticket.customerName, ticket.customerEmail,
+      ticket.subject, ticket.message, ticket.sourceLabel,
+      customer && customer.name, customer && customer.id, customer && customer.email
+    ].filter(Boolean).join(' ').toLowerCase();
+    return haystack.includes(query);
+  }).sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
+  const totalEl = document.getElementById('admMessagesTotal');
+  if (totalEl) totalEl.textContent = `মোট ${filtered.length.toLocaleString('bn-BD')}টি`;
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / ADM_MESSAGE_PAGE_SIZE));
+  admMsgPage = Math.min(admMsgPage, totalPages);
+  const start = (admMsgPage - 1) * ADM_MESSAGE_PAGE_SIZE;
+  const visible = filtered.slice(start, start + ADM_MESSAGE_PAGE_SIZE);
+
+  if (!visible.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-secondary py-4">কোনো মেসেজ পাওয়া যায়নি।</td></tr>';
+    pager.innerHTML = '';
+    return;
+  }
+
+  tbody.innerHTML = visible.map(ticket => {
+    const customer = customerForTicket(ticket);
+    const customerId = ticket.customerId || (customer && customer.id) || 'Guest';
+    const customerName = ticket.customerName || (customer && customer.name) || 'নাম দেওয়া হয়নি';
+    const customerEmail = ticket.customerEmail || (customer && customer.email) || '-';
+    const isHomeContact = getAdminMessageSource(ticket) === 'home-contact';
+    const sourceLabel = isHomeContact ? 'হোমপেজ Contact' : 'কাস্টমার সাপোর্ট';
+    const messageText = ticket.message || ticket.body || '';
+    const subject = ticket.subject || (isHomeContact ? 'হোমপেজ Contact মেসেজ' : 'সাপোর্ট মেসেজ');
+    return `<tr>
+      <td>
+        <span class="font-code small text-info">${escHtml(ticket.id || '-')}</span><br>
+        <small class="text-secondary">${escHtml(ticket.createdAt ? formatDateBD(ticket.createdAt) : '-')}</small>
+      </td>
+      <td>
+        <span class="font-code small text-info">${escHtml(customerId)}</span><br>
+        <strong>${escHtml(customerName)}</strong>
+      </td>
+      <td class="small">${escHtml(customerEmail)}</td>
+      <td style="min-width:260px;max-width:460px;white-space:normal;">
+        <strong>${escHtml(subject)}</strong>
+        <div class="small text-secondary mt-1" style="white-space:pre-wrap;overflow-wrap:anywhere;">${escHtml(messageText)}</div>
+      </td>
+      <td><span class="badge ${isHomeContact ? 'bg-info bg-opacity-10 text-info' : 'bg-secondary bg-opacity-25 text-secondary'}">${sourceLabel}</span></td>
+    </tr>`;
+  }).join('');
+
+  if (totalPages <= 1) {
+    pager.innerHTML = `<div class="small text-secondary">${filtered.length.toLocaleString('bn-BD')}টি মেসেজ দেখানো হচ্ছে</div>`;
+    return;
+  }
+
+  const pageNumbers = [];
+  const addPage = number => pageNumbers.push(`<button type="button" class="btn btn-sm ${number === admMsgPage ? 'btn-cyber' : 'btn-cyber-outline'}" onclick="setAdmMsgPage(${number})" ${number === admMsgPage ? 'aria-current="page"' : ''}>${number}</button>`);
+  if (totalPages <= 7) {
+    for (let page = 1; page <= totalPages; page++) addPage(page);
+  } else if (admMsgPage <= 3) {
+    [1, 2, 3].forEach(addPage);
+    pageNumbers.push('<span class="px-1 text-secondary">…</span>');
+    [totalPages - 1, totalPages].forEach(addPage);
+  } else if (admMsgPage >= totalPages - 2) {
+    [1, 2].forEach(addPage);
+    pageNumbers.push('<span class="px-1 text-secondary">…</span>');
+    [totalPages - 2, totalPages - 1, totalPages].forEach(addPage);
+  } else {
+    addPage(1);
+    pageNumbers.push('<span class="px-1 text-secondary">…</span>');
+    [admMsgPage - 1, admMsgPage, admMsgPage + 1].forEach(addPage);
+    pageNumbers.push('<span class="px-1 text-secondary">…</span>');
+    addPage(totalPages);
+  }
+
+  const end = Math.min(start + ADM_MESSAGE_PAGE_SIZE, filtered.length);
+  pager.innerHTML = `
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <small class="text-secondary">${(start + 1).toLocaleString('bn-BD')}–${end.toLocaleString('bn-BD')} / ${filtered.length.toLocaleString('bn-BD')} · প্রতি পেজে ২০টি</small>
+      <div class="d-flex flex-wrap align-items-center gap-1">
+        <button type="button" class="btn btn-sm btn-cyber-outline" onclick="setAdmMsgPage(${admMsgPage - 1})" ${admMsgPage === 1 ? 'disabled' : ''} aria-label="আগের পৃষ্ঠা">&lt;</button>
+        ${pageNumbers.join('')}
+        <button type="button" class="btn btn-sm btn-cyber-outline" onclick="setAdmMsgPage(${admMsgPage + 1})" ${admMsgPage === totalPages ? 'disabled' : ''} aria-label="পরের পৃষ্ঠা">&gt;</button>
+      </div>
+    </div>`;
+}
+
+const admMessagesSearchInput = document.getElementById('admMessagesSearch');
+if (admMessagesSearchInput) {
+  admMessagesSearchInput.addEventListener('input', function () {
+    searchAdminMessages(this.value);
+  });
 }
 
 // ==========================================================================

@@ -296,23 +296,92 @@
 
     document.getElementById('homeContactForm').addEventListener('submit', async function (e) {
       e.preventDefault();
+      const form = this;
+      const submitButton = form.querySelector('button[type="submit"]');
       const name = document.getElementById('hcName').value.trim();
-      const email = document.getElementById('hcEmail').value.trim();
+      const email = document.getElementById('hcEmail').value.trim().toLowerCase();
       const message = document.getElementById('hcMessage').value.trim();
-      showToast('মেসেজ পাঠানো হচ্ছে...', 'info');
-      await sendEmailViaRelay(DOSB_ADMIN_EMAIL, `Home Contact - ${name}`, {
-        Name: name,
-        Email: email,
-        Message: message
-      });
-      this.reset();
-      if (typeof Swal !== 'undefined') {
-        Swal.fire({
-          icon: 'success',
-          title: 'বার্তা পাঠানো হয়েছে!',
-          text: 'আপনার বার্তা সফলভাবে গ্রহণ করা হয়েছে। শীঘ্রই আমাদের টিম যোগাযোগ করবে।',
-          confirmButtonColor: '#0284c7'
-        });
+
+      if (!name || !email || !message) {
+        showToast('নাম, ইমেইল ও মেসেজ পূরণ করুন।', 'error');
+        return;
+      }
+
+      if (submitButton) {
+        submitButton.disabled = true;
+        submitButton.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> পাঠানো হচ্ছে...';
+      }
+      showToast('মেসেজ এডমিন ইনবক্সে পাঠানো হচ্ছে...', 'info');
+
+      try {
+        // Fetch the latest shared DB before appending a public contact message.
+        // This uses the existing /api/db flow; no backend endpoint/schema change.
+        if (typeof DB.syncFromServer === 'function') await DB.syncFromServer();
+        const db = DB.load();
+        if (!Array.isArray(db.tickets)) db.tickets = [];
+        if (!Array.isArray(db.customers)) db.customers = [];
+
+        const sessionCustomer = typeof DB.getCurrentCustomer === 'function'
+          ? DB.getCurrentCustomer()
+          : null;
+        const matchedCustomer = sessionCustomer || db.customers.find(customer =>
+          String(customer.email || '').trim().toLowerCase() === email
+        ) || null;
+
+        const ticket = {
+          id: DB.nextId('TKT', db.tickets),
+          customerId: matchedCustomer ? matchedCustomer.id : '',
+          customerName: matchedCustomer ? (matchedCustomer.name || name) : name,
+          contactName: name,
+          customerEmail: email,
+          subject: 'হোমপেজ Contact মেসেজ',
+          priority: 'Normal',
+          source: 'home-contact',
+          sourceLabel: 'হোমপেজ Contact',
+          message,
+          status: 'New',
+          isRead: false,
+          createdAt: new Date().toISOString()
+        };
+
+        db.tickets.unshift(ticket);
+        const saved = await DB.save(db);
+        if (saved === false) {
+          showToast('মেসেজ সার্ভারে সংরক্ষণ করা যায়নি। নেটওয়ার্ক ও সার্ভার সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।', 'error');
+          return;
+        }
+
+        // Keep the existing email notification as a secondary channel.
+        // The Admin Panel inbox is driven by the saved shared DB record above.
+        sendEmailViaRelay(DOSB_ADMIN_EMAIL, `[Home Contact ${ticket.id}] ${name}`, {
+          Message_ID: ticket.id,
+          Source: 'Homepage Contact Form',
+          Customer_ID: ticket.customerId || 'Guest / Not registered',
+          Name: name,
+          Email: email,
+          Message: message
+        }).catch(() => false);
+
+        data = db;
+        form.reset();
+        if (typeof Swal !== 'undefined') {
+          Swal.fire({
+            icon: 'success',
+            title: 'বার্তা পাঠানো হয়েছে!',
+            text: `আপনার মেসেজটি এডমিন প্যানেলের Messages ইনবক্সে সংরক্ষিত হয়েছে। মেসেজ আইডি: ${ticket.id}`,
+            confirmButtonColor: '#0284c7'
+          });
+        } else {
+          showToast('মেসেজ সফলভাবে এডমিন ইনবক্সে পাঠানো হয়েছে।', 'success');
+        }
+      } catch (error) {
+        console.error('[DOSB] Homepage contact save failed:', error);
+        showToast('মেসেজ পাঠানো যায়নি। আবার চেষ্টা করুন।', 'error');
+      } finally {
+        if (submitButton) {
+          submitButton.disabled = false;
+          submitButton.innerHTML = '<i class="fas fa-paper-plane me-1"></i> মেসেজ পাঠান';
+        }
       }
     });
 
