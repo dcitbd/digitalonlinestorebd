@@ -8,6 +8,238 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
   <link href="assets/css/style.css" rel="stylesheet">
+  <style>
+    /* Customer service-list display modes (UI only; no backend/data changes) */
+    .service-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-bottom: 1rem;
+    }
+    .service-view-tools {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 5px;
+      padding: 5px;
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      background: var(--bg-surface);
+      box-shadow: 0 5px 18px rgba(0, 0, 0, .12);
+    }
+    .service-view-label {
+      color: var(--text-secondary);
+      font-size: .76rem;
+      font-weight: 700;
+      padding: 0 7px 0 4px;
+      white-space: nowrap;
+    }
+    .service-view-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 34px;
+      padding: 6px 10px;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text-secondary);
+      font: inherit;
+      font-size: .78rem;
+      font-weight: 600;
+      line-height: 1.2;
+      white-space: nowrap;
+      transition: background .18s ease, color .18s ease, border-color .18s ease;
+    }
+    .service-view-btn:hover {
+      color: var(--accent-cyan);
+      background: rgba(0, 229, 255, .08);
+    }
+    .service-view-btn.active,
+    .service-view-btn[aria-pressed="true"] {
+      color: #fff;
+      border-color: rgba(0, 198, 255, .45);
+      background: linear-gradient(135deg, #087fb7, #08a6c7);
+      box-shadow: 0 3px 10px rgba(0, 198, 255, .18);
+    }
+    .service-view-btn i { font-size: .82rem; }
+
+    /* Shared grid reset: rendered service data and actions remain untouched. */
+    .service-grid[data-service-view] {
+      display: grid !important;
+      grid-auto-flow: row;
+      align-items: stretch;
+      margin: 0;
+      width: 100%;
+    }
+    .service-grid[data-service-view] > [class*="col-"] {
+      width: auto;
+      max-width: none;
+      flex: initial;
+      padding: 0;
+      margin: 0;
+    }
+    .service-grid .service-item-card { min-width: 0; }
+
+    /* Card view: full image + current information card layout. */
+    .service-grid[data-service-view="card"] {
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 265px), 1fr));
+      gap: 1.25rem;
+    }
+    .service-grid[data-service-view="card"] .service-thumb {
+      height: 155px;
+      width: 100%;
+      object-fit: cover;
+    }
+
+    /* 1–1.5 inch compact thumbnail view. */
+    .service-grid[data-service-view="compact"] {
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+      gap: .9rem;
+    }
+    .service-grid[data-service-view="compact"] .service-item-card {
+      border-radius: 13px;
+    }
+    .service-grid[data-service-view="compact"] .service-thumb {
+      height: 112px;
+      width: 100%;
+      object-fit: cover;
+    }
+    .service-grid[data-service-view="compact"] .service-item-card > .p-3 {
+      padding: .8rem !important;
+    }
+    .service-grid[data-service-view="compact"] .service-item-card h6 {
+      font-size: .88rem;
+      line-height: 1.35;
+      min-height: 2.35em;
+    }
+    .service-grid[data-service-view="compact"] .service-item-card p {
+      font-size: .76rem;
+      line-height: 1.4;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      min-height: 2.8em;
+    }
+    .service-grid[data-service-view="compact"] .service-item-card .btn {
+      font-size: .76rem;
+      padding: .42rem .55rem;
+    }
+
+    /* List view: horizontal service rows with a small thumbnail. */
+    .service-grid[data-service-view="list"] {
+      grid-template-columns: minmax(0, 1fr);
+      gap: .8rem;
+    }
+    .service-grid[data-service-view="list"] .service-item-card {
+      flex-direction: row;
+      min-height: 142px;
+      border-radius: 13px;
+    }
+    .service-grid[data-service-view="list"] .service-item-card > .position-relative {
+      flex: 0 0 132px;
+      width: 132px;
+      min-height: 142px;
+    }
+    .service-grid[data-service-view="list"] .service-thumb {
+      display: block;
+      width: 132px;
+      height: 100%;
+      min-height: 142px;
+      object-fit: cover;
+    }
+    .service-grid[data-service-view="list"] .service-item-card > .p-3 {
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: row !important;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: .45rem 1rem;
+      padding: .8rem 1rem !important;
+    }
+    .service-grid[data-service-view="list"] .service-item-card > .p-3 > small {
+      flex: 0 0 105px;
+      margin: 0 !important;
+      font-size: .72rem;
+    }
+    .service-grid[data-service-view="list"] .service-item-card > .p-3 > h6 {
+      flex: 1 1 180px;
+      margin: 0 !important;
+      min-width: 150px;
+    }
+    .service-grid[data-service-view="list"] .service-item-card > .p-3 > p {
+      flex: 2 1 220px;
+      min-width: 180px;
+      margin: 0 !important;
+      font-size: .8rem;
+      line-height: 1.4;
+    }
+    .service-grid[data-service-view="list"] .service-item-card > .p-3 > .d-flex.justify-content-between {
+      flex: 0 0 auto;
+      margin: 0 !important;
+      gap: .7rem;
+    }
+    .service-grid[data-service-view="list"] .service-item-card > .p-3 > .btn {
+      flex: 0 0 auto;
+      width: auto !important;
+      white-space: nowrap;
+      margin-left: auto;
+    }
+
+    /* Image-less mode: keep discount/status labels and all order controls. */
+    .service-grid[data-service-view="no-image"] {
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 225px), 1fr));
+      gap: 1rem;
+    }
+    .service-grid[data-service-view="no-image"] .service-item-card > .position-relative {
+      position: static !important;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 7px;
+      min-height: 0;
+      padding: 11px 13px 0;
+    }
+    .service-grid[data-service-view="no-image"] .service-item-card > .position-relative .service-thumb {
+      display: none !important;
+    }
+    .service-grid[data-service-view="no-image"] .service-item-card > .position-relative .position-absolute {
+      position: static !important;
+      margin: 0 !important;
+    }
+    .service-grid[data-service-view="no-image"] .service-item-card > .p-3 {
+      padding-top: .65rem !important;
+    }
+
+    @media (max-width: 767.98px) {
+      .service-section-head { align-items: flex-start; }
+      .service-view-tools { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .service-view-label { grid-column: 1 / -1; padding: 2px 4px; }
+      .service-view-btn { flex-direction: column; gap: 3px; padding: 7px 3px; font-size: .68rem; }
+      .service-grid[data-service-view="list"] .service-item-card { min-height: 0; }
+      .service-grid[data-service-view="list"] .service-item-card > .position-relative {
+        flex-basis: 96px;
+        width: 96px;
+        min-height: 112px;
+      }
+      .service-grid[data-service-view="list"] .service-thumb {
+        width: 96px;
+        min-height: 112px;
+      }
+      .service-grid[data-service-view="list"] .service-item-card > .p-3 { gap: .35rem .6rem; padding: .65rem !important; }
+      .service-grid[data-service-view="list"] .service-item-card > .p-3 > small { flex-basis: 100%; }
+      .service-grid[data-service-view="list"] .service-item-card > .p-3 > h6 { flex-basis: 100%; min-width: 0; }
+      .service-grid[data-service-view="list"] .service-item-card > .p-3 > p { flex-basis: 100%; min-width: 0; }
+      .service-grid[data-service-view="list"] .service-item-card > .p-3 > .btn { margin-left: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .service-view-btn { transition: none; }
+    }
+  </style>
 </head>
 <body>
   <!-- Preloader -->
@@ -354,35 +586,80 @@
 
         <!-- 4. AUTO FILE ORDER SECTION -->
         <section id="sec-auto-order" class="view-section">
-          <div class="d-flex justify-content-between align-items-center mb-3">
+          <div class="service-section-head">
             <div>
               <h5 class="fw-bold mb-0"><i class="fas fa-bolt text-info me-2"></i>অটো ফাইল অর্ডার সার্ভিস</h5>
               <small class="text-secondary">সার্ভিস নির্বাচন করুন এবং অটো জেনারেটর পেজের মাধ্যমে তাৎক্ষণিক ফাইল তৈরি করুন</small>
             </div>
+            <div class="service-view-tools" role="group" aria-label="সার্ভিস দেখার ধরন">
+              <span class="service-view-label">ভিউ:</span>
+              <button type="button" class="service-view-btn" data-service-view="list" data-target-grid="autoServicesGrid" aria-pressed="false" title="লিস্ট ভিউ">
+                <i class="fas fa-list"></i><span>লিস্ট</span>
+              </button>
+              <button type="button" class="service-view-btn" data-service-view="compact" data-target-grid="autoServicesGrid" aria-pressed="false" title="১–১.৫ ইঞ্চি ছোট ছবি ভিউ">
+                <i class="fas fa-grip"></i><span>1–1.5in</span>
+              </button>
+              <button type="button" class="service-view-btn active" data-service-view="card" data-target-grid="autoServicesGrid" aria-pressed="true" title="কার্ড ভিউ">
+                <i class="fas fa-th-large"></i><span>কার্ড</span>
+              </button>
+              <button type="button" class="service-view-btn" data-service-view="no-image" data-target-grid="autoServicesGrid" aria-pressed="false" title="ছবি ছাড়া ভিউ">
+                <i class="fas fa-eye-slash"></i><span>ছবি ছাড়া</span>
+              </button>
+            </div>
           </div>
-          <div class="row g-4" id="autoServicesGrid"></div>
+          <div class="row g-4 service-grid" id="autoServicesGrid" data-service-view="card"></div>
         </section>
 
         <!-- 5. TEXT FILE ORDER SECTION -->
         <section id="sec-text-order" class="view-section">
-          <div class="d-flex justify-content-between align-items-center mb-3">
+          <div class="service-section-head">
             <div>
               <h5 class="fw-bold mb-0"><i class="fas fa-file-alt text-primary me-2"></i>টেক্সট ফাইল অর্ডার সার্ভিস</h5>
               <small class="text-secondary">সার্ভিস নির্বাচন করে প্রয়োজনীয় তথ্য দিন এবং ব্যালেন্স থেকে পেমেন্ট সম্পন্ন করুন</small>
             </div>
+            <div class="service-view-tools" role="group" aria-label="সার্ভিস দেখার ধরন">
+              <span class="service-view-label">ভিউ:</span>
+              <button type="button" class="service-view-btn" data-service-view="list" data-target-grid="textServicesGrid" aria-pressed="false" title="লিস্ট ভিউ">
+                <i class="fas fa-list"></i><span>লিস্ট</span>
+              </button>
+              <button type="button" class="service-view-btn" data-service-view="compact" data-target-grid="textServicesGrid" aria-pressed="false" title="১–১.৫ ইঞ্চি ছোট ছবি ভিউ">
+                <i class="fas fa-grip"></i><span>1–1.5in</span>
+              </button>
+              <button type="button" class="service-view-btn active" data-service-view="card" data-target-grid="textServicesGrid" aria-pressed="true" title="কার্ড ভিউ">
+                <i class="fas fa-th-large"></i><span>কার্ড</span>
+              </button>
+              <button type="button" class="service-view-btn" data-service-view="no-image" data-target-grid="textServicesGrid" aria-pressed="false" title="ছবি ছাড়া ভিউ">
+                <i class="fas fa-eye-slash"></i><span>ছবি ছাড়া</span>
+              </button>
+            </div>
           </div>
-          <div class="row g-4" id="textServicesGrid"></div>
+          <div class="row g-4 service-grid" id="textServicesGrid" data-service-view="card"></div>
         </section>
 
         <!-- 6. DOCUMENT FILE ORDER SECTION -->
         <section id="sec-doc-order" class="view-section">
-          <div class="d-flex justify-content-between align-items-center mb-3">
+          <div class="service-section-head">
             <div>
               <h5 class="fw-bold mb-0"><i class="fas fa-file-pdf text-warning me-2"></i>ডকুমেন্ট ফাইল অর্ডার সার্ভিস</h5>
               <small class="text-secondary">ডকুমেন্ট সার্ভিস অর্ডার করুন এবং ডেলিভার্ড হলে সরাসরি ডাউনলোড করুন</small>
             </div>
+            <div class="service-view-tools" role="group" aria-label="সার্ভিস দেখার ধরন">
+              <span class="service-view-label">ভিউ:</span>
+              <button type="button" class="service-view-btn" data-service-view="list" data-target-grid="docServicesGrid" aria-pressed="false" title="লিস্ট ভিউ">
+                <i class="fas fa-list"></i><span>লিস্ট</span>
+              </button>
+              <button type="button" class="service-view-btn" data-service-view="compact" data-target-grid="docServicesGrid" aria-pressed="false" title="১–১.৫ ইঞ্চি ছোট ছবি ভিউ">
+                <i class="fas fa-grip"></i><span>1–1.5in</span>
+              </button>
+              <button type="button" class="service-view-btn active" data-service-view="card" data-target-grid="docServicesGrid" aria-pressed="true" title="কার্ড ভিউ">
+                <i class="fas fa-th-large"></i><span>কার্ড</span>
+              </button>
+              <button type="button" class="service-view-btn" data-service-view="no-image" data-target-grid="docServicesGrid" aria-pressed="false" title="ছবি ছাড়া ভিউ">
+                <i class="fas fa-eye-slash"></i><span>ছবি ছাড়া</span>
+              </button>
+            </div>
           </div>
-          <div class="row g-4" id="docServicesGrid"></div>
+          <div class="row g-4 service-grid" id="docServicesGrid" data-service-view="card"></div>
         </section>
 
         <!-- 7. ORDER LIST SECTION (With Digital Counter Filters) -->
@@ -592,5 +869,60 @@
   <script src="assets/js/db.js"></script>
   <script src="assets/js/common.js"></script>
   <script src="assets/js/dashboard.js"></script>
+  <script>
+    // View preference is presentation-only and stored in this browser only.
+    // No DB/API calls, records, service data, or order workflows are modified.
+    (function () {
+      'use strict';
+      const STORAGE_PREFIX = 'dosbd_customer_service_view_';
+      const VALID_VIEWS = ['list', 'compact', 'card', 'no-image'];
+      const GRID_IDS = ['autoServicesGrid', 'textServicesGrid', 'docServicesGrid'];
+
+      function readSavedView(gridId) {
+        try {
+          const value = window.localStorage.getItem(STORAGE_PREFIX + gridId);
+          return VALID_VIEWS.includes(value) ? value : 'card';
+        } catch (error) {
+          return 'card';
+        }
+      }
+
+      function applyServiceView(gridId, view, persist) {
+        if (!GRID_IDS.includes(gridId) || !VALID_VIEWS.includes(view)) return;
+        const grid = document.getElementById(gridId);
+        if (!grid) return;
+
+        grid.setAttribute('data-service-view', view);
+        document.querySelectorAll('.service-view-btn[data-target-grid="' + gridId + '"]').forEach(function (button) {
+          const active = button.getAttribute('data-service-view') === view;
+          button.classList.toggle('active', active);
+          button.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+
+        if (persist) {
+          try {
+            window.localStorage.setItem(STORAGE_PREFIX + gridId, view);
+          } catch (error) {
+            // The view still works for the current page even if storage is unavailable.
+          }
+        }
+      }
+
+      document.addEventListener('click', function (event) {
+        const button = event.target.closest('.service-view-btn');
+        if (!button) return;
+        event.preventDefault();
+        applyServiceView(
+          button.getAttribute('data-target-grid'),
+          button.getAttribute('data-service-view'),
+          true
+        );
+      });
+
+      GRID_IDS.forEach(function (gridId) {
+        applyServiceView(gridId, readSavedView(gridId), false);
+      });
+    })();
+  </script>
 </body>
 </html>
