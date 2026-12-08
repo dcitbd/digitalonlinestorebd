@@ -191,12 +191,78 @@ function renderAdminCustomers(db) {
 
 function setAdmCustFilter(f) { admCustFilter = f; refreshAdminPanel(); }
 
-function quickUpdateCustStatus(id, status) {
+// Rejection reason is stored with the existing customer record (frontend only).
+function getCustomerRejectionReason(customer) {
+  if (!customer) return '';
+  return String(
+    customer.rejectionReason ||
+    customer.rejectReason ||
+    customer.rejectedReason ||
+    customer.rejection_reason ||
+    customer.reject_reason ||
+    ''
+  ).trim();
+}
+
+async function askCustomerRejectionReason(customerName, existingReason = '') {
+  const result = await Swal.fire({
+    icon: 'warning',
+    title: 'রিজেকশনের কারণ লিখুন',
+    text: `${customerName || 'এই কাস্টমার'}-এর আবেদন বাতিল করার কারণ কাস্টমার লগইন করার সময় দেখবেন।`,
+    input: 'textarea',
+    inputLabel: 'রিজেকশনের কারণ',
+    inputValue: existingReason,
+    inputPlaceholder: 'যে কারণে আবেদনটি বাতিল করছেন তা বিস্তারিত লিখুন...',
+    inputAttributes: {
+      'aria-label': 'রিজেকশনের কারণ',
+      rows: 4
+    },
+    inputValidator: value => {
+      if (!String(value || '').trim()) return 'রিজেকশনের কারণ লিখতে হবে।';
+      return undefined;
+    },
+    showCancelButton: true,
+    confirmButtonText: '<i class="fas fa-times-circle me-1"></i> রিজেক্ট করুন',
+    cancelButtonText: 'ফিরে যান',
+    confirmButtonColor: '#e11d48',
+    cancelButtonColor: '#64748b',
+    reverseButtons: true
+  });
+
+  return result.isConfirmed ? String(result.value || '').trim() : null;
+}
+
+async function quickUpdateCustStatus(id, status) {
   const db = DB.load();
   const c = db.customers.find(x => x.id === id);
   if (!c) return;
+
+  if (status === 'Rejected') {
+    const reason = await askCustomerRejectionReason(c.name, getCustomerRejectionReason(c));
+    if (reason === null) {
+      refreshAdminPanel();
+      return;
+    }
+    c.rejectionReason = reason;
+    delete c.rejectReason;
+    delete c.rejectedReason;
+    delete c.rejection_reason;
+    delete c.reject_reason;
+  } else {
+    // Remove an outdated rejection reason when the account is restored or moved to another status.
+    delete c.rejectionReason;
+    delete c.rejectReason;
+    delete c.rejectedReason;
+    delete c.rejection_reason;
+    delete c.reject_reason;
+  }
+
   c.status = status;
-  DB.save(db);
+  const saved = await DB.save(db);
+  if (saved === false) {
+    showToast('স্ট্যাটাস/রিজেকশনের কারণ সার্ভারে সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।', 'error');
+    return;
+  }
   refreshAdminPanel();
   showToast(`${c.name} এর স্ট্যাটাস "${status}" আপডেট হয়েছে।`, 'success');
 }
@@ -216,7 +282,7 @@ function openCustomerModal(id = '') {
   new bootstrap.Modal(document.getElementById('customerEditModal')).show();
 }
 
-document.getElementById('customerModalForm').addEventListener('submit', function (e) {
+document.getElementById('customerModalForm').addEventListener('submit', async function (e) {
   e.preventDefault();
   const db = DB.load();
   const id = document.getElementById('cmId').value;
@@ -231,6 +297,23 @@ document.getElementById('customerModalForm').addEventListener('submit', function
   if (id) {
     const c = db.customers.find(x => x.id === id);
     if (!c) return;
+
+    if (status === 'Rejected') {
+      const reason = await askCustomerRejectionReason(name, getCustomerRejectionReason(c));
+      if (reason === null) return;
+      c.rejectionReason = reason;
+      delete c.rejectReason;
+      delete c.rejectedReason;
+      delete c.rejection_reason;
+      delete c.reject_reason;
+    } else {
+      delete c.rejectionReason;
+      delete c.rejectReason;
+      delete c.rejectedReason;
+      delete c.rejection_reason;
+      delete c.reject_reason;
+    }
+
     c.name = name;
     c.mobile = mobile;
     c.email = email;
@@ -243,15 +326,28 @@ document.getElementById('customerModalForm').addEventListener('submit', function
       showToast('এই ইমেইল বা মোবাইল নাম্বার ইতিমধ্যে নিবন্ধিত আছে।', 'error');
       return;
     }
-    db.customers.unshift({
+
+    const newCustomer = {
       id: DB.nextId('CUS', db.customers),
       name, mobile, email, address,
       password: password || '123456',
       status, balance,
       createdAt: new Date().toISOString()
-    });
+    };
+
+    if (status === 'Rejected') {
+      const reason = await askCustomerRejectionReason(name, '');
+      if (reason === null) return;
+      newCustomer.rejectionReason = reason;
+    }
+    db.customers.unshift(newCustomer);
   }
-  DB.save(db);
+
+  const saved = await DB.save(db);
+  if (saved === false) {
+    showToast('কাস্টমার তথ্য সার্ভারে সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।', 'error');
+    return;
+  }
   bootstrap.Modal.getInstance(document.getElementById('customerEditModal')).hide();
   refreshAdminPanel();
   showToast('কাস্টমার তথ্য সংরক্ষিত হয়েছে।', 'success');
