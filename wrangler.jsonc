@@ -2,8 +2,16 @@
   "name": "digitalonlinestorebd1",
   "main": "worker.js",
   "compatibility_date": "2025-11-01",
+  "kv_namespaces": [
+    {
+      "binding": "STORE_DB"
+    }
+  ],
   "assets": {
     "directory": ".",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*"
+    ]
   }
 }

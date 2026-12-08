@@ -385,6 +385,8 @@ function getInitialDatabase() {
 const DB = {
   _cache: null,
   _lastHash: '',
+  _writeVersion: 0,
+  _saveQueue: Promise.resolve(),
   storageMode: 'connecting',
 
   _readLocalFallback() {
@@ -405,78 +407,123 @@ const DB = {
   },
 
   async syncFromServer() {
+    const writeVersionAtStart = this._writeVersion;
+
     try {
       const res = await fetch('/api/db?t=' + Date.now(), {
         method: 'GET',
         cache: 'no-store',
         headers: { 'Accept': 'application/json' }
       });
-      if (!res.ok) throw new Error('API status ' + res.status);
-      const json = await res.json();
-      if (json && json.ok) {
-        this.storageMode = json.storage || 'kv';
-        if (json.empty) {
-          // Seed initial live database to Cloudflare KV once
-          const init = getInitialDatabase();
-          this._cache = init;
-          try { localStorage.setItem(DOSB_STORAGE_KEY, JSON.stringify(init)); } catch (e) {}
-          await this.saveAsync(init);
-          return true;
-        }
-        if (json.data && json.data.customers && json.data.services) {
-          const serialized = JSON.stringify(json.data);
-          const changed = serialized !== this._lastHash;
-          this._lastHash = serialized;
-          this._cache = json.data;
-          try { localStorage.setItem(DOSB_STORAGE_KEY, serialized); } catch (e) {}
-          return changed;
-        }
+
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json || !json.ok) {
+        this.storageMode = (json && json.storage) || 'unavailable';
+        throw new Error((json && json.error) || ('API status ' + res.status));
       }
+
+      this.storageMode = json.storage || 'kv';
+
+      // Do not let an older GET response overwrite a save made while it was in flight.
+      if (writeVersionAtStart !== this._writeVersion) return false;
+
+      if (json.empty) {
+        // Only the admin browser may initialize a new shared database. This
+        // prevents a customer browser with an older local snapshot from
+        // accidentally replacing the admin's most recent data during setup.
+        const session = this.getSession();
+        if (!session || session.role !== 'admin') {
+          this.storageMode = 'uninitialized';
+          return false;
+        }
+
+        // Preserve the admin browser's existing local database instead of
+        // replacing it with demo seed data. This migrates its latest snapshot.
+        const localCandidate = this._cache || this._readLocalFallback();
+        const init = localCandidate &&
+          Array.isArray(localCandidate.customers) &&
+          Array.isArray(localCandidate.services)
+            ? localCandidate
+            : getInitialDatabase();
+
+        this._cache = init;
+        try { localStorage.setItem(DOSB_STORAGE_KEY, JSON.stringify(init)); } catch (e) {}
+        const saved = await this.saveAsync(init);
+        return !!saved;
+      }
+
+      if (json.data && json.data.customers && json.data.services) {
+        const serialized = JSON.stringify(json.data);
+        const changed = serialized !== this._lastHash;
+        this._lastHash = serialized;
+        this._cache = json.data;
+        try { localStorage.setItem(DOSB_STORAGE_KEY, serialized); } catch (e) {}
+        return changed;
+      }
+
+      throw new Error('Server database response is incomplete.');
     } catch (err) {
-      this.storageMode = 'local';
-    }
-    this.load();
-    return false;
-  },
-
-  save(data) {
-    this._cache = data;
-    const serialized = JSON.stringify(data);
-    this._lastHash = serialized;
-    try { localStorage.setItem(DOSB_STORAGE_KEY, serialized); } catch (e) {}
-    // Push live to Cloudflare KV (/api/db)
-    try {
-      fetch('/api/db', {
-        method: 'POST',
-        keepalive: true,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ data })
-      }).then(r => r.json()).then(j => {
-        if (j && j.ok && j.storage) this.storageMode = j.storage;
-      }).catch(() => {});
-    } catch (e) {}
-  },
-
-  async saveAsync(data) {
-    this._cache = data;
-    const serialized = JSON.stringify(data);
-    this._lastHash = serialized;
-    try { localStorage.setItem(DOSB_STORAGE_KEY, serialized); } catch (e) {}
-    try {
-      const res = await fetch('/api/db', {
-        method: 'POST',
-        keepalive: true,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ data })
-      });
-      const j = await res.json();
-      if (j && j.ok && j.storage) this.storageMode = j.storage;
-      return !!(j && j.ok);
-    } catch (e) {
+      if (this.storageMode !== 'unconfigured') this.storageMode = 'unavailable';
+      this.load();
+      console.error('[DOSB] Server sync failed:', err);
       return false;
     }
   },
 
+  save(data) {
+    if (this.storageMode === 'uninitialized') {
+      const session = this.getSession();
+      if (!session || session.role !== 'admin') {
+        if (typeof showToast === 'function') {
+          showToast('সার্ভারের ডেটাবেস এখনও এডমিন দ্বারা চালু করা হয়নি। আগে এডমিন প্যানেলে লগইন করুন।', 'warning');
+        }
+        return Promise.resolve(false);
+      }
+    }
+
+    this._cache = data;
+    const serialized = JSON.stringify(data);
+    this._lastHash = serialized;
+    this._writeVersion += 1;
+    try { localStorage.setItem(DOSB_STORAGE_KEY, serialized); } catch (e) {}
+
+    // Queue full-database writes so two quick saves from this browser are not sent out of order.
+    this._saveQueue = this._saveQueue.catch(() => false).then(async () => {
+      try {
+        const res = await fetch('/api/db', {
+          method: 'POST',
+          cache: 'no-store',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+          },
+          body: JSON.stringify({ data })
+        });
+
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !json || !json.ok) {
+          this.storageMode = (json && json.storage) || 'unavailable';
+          throw new Error((json && json.error) || ('API status ' + res.status));
+        }
+
+        this.storageMode = json.storage || 'kv';
+        return true;
+      } catch (err) {
+        if (this.storageMode !== 'unconfigured') this.storageMode = 'unavailable';
+        console.error('[DOSB] Server save failed:', err);
+        if (typeof showToast === 'function') {
+          showToast('সার্ভারে ডেটা সংরক্ষণ করা যায়নি। Cloudflare STORE_DB KV binding ও নেটওয়ার্ক পরীক্ষা করুন।', 'error');
+        }
+        return false;
+      }
+    });
+
+    return this._saveQueue;
+  },
+
+  async saveAsync(data) {
+    return await this.save(data);
+  },
   getSession() {
     try {
       const raw = localStorage.getItem(DOSB_SESSION_KEY);

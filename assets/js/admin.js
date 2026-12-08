@@ -965,9 +965,12 @@ function updateAdminLiveBadge() {
   if (DB.storageMode === 'kv') {
     b.className = 'badge bg-success bg-opacity-25 text-success font-code d-none d-md-inline-flex align-items-center gap-1 px-2 py-2';
     b.innerHTML = '<i class="fas fa-circle fa-2xs"></i> CLOUDFLARE KV LIVE';
-  } else if (DB.storageMode === 'memory') {
+  } else if (DB.storageMode === 'memory' || DB.storageMode === 'unconfigured' || DB.storageMode === 'uninitialized') {
     b.className = 'badge bg-warning bg-opacity-25 text-warning font-code d-none d-md-inline-flex align-items-center gap-1 px-2 py-2';
     b.innerHTML = '<i class="fas fa-circle fa-2xs"></i> KV BINDING NEEDED';
+  } else if (DB.storageMode === 'unavailable' || DB.storageMode === 'local') {
+    b.className = 'badge bg-danger bg-opacity-25 text-danger font-code d-none d-md-inline-flex align-items-center gap-1 px-2 py-2';
+    b.innerHTML = '<i class="fas fa-circle fa-2xs"></i> SERVER SYNC OFFLINE';
   }
 }
 
