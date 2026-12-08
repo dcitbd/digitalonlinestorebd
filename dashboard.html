@@ -723,7 +723,25 @@
       .dosbd-pagination-total { margin-left: 0; }
     }
 
-  </style>
+  
+    /* Extra list controls and cancellation details (presentation-only). */
+    .customer-list-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:12px 0;padding:11px 13px;border:1px solid var(--border-color);border-radius:12px;background:var(--bg-surface)}
+    .customer-list-tools .form-control{max-width:300px;min-width:180px}
+    .customer-counter-filters{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px}
+    .customer-counter-filter{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid var(--border-color);border-radius:999px;background:var(--bg-surface);color:var(--text-secondary);font-size:.75rem;font-weight:700;cursor:pointer}
+    .customer-counter-filter strong{font:800 .72rem var(--font-code,monospace);color:var(--accent-cyan)}
+    .customer-counter-filter.active{background:linear-gradient(135deg,#087fb7,#08a6c7);border-color:transparent;color:#fff}
+    .customer-counter-filter.active strong{color:#fff}
+    .customer-list-pagination{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:12px 0;padding:11px 13px;border:1px solid var(--border-color);border-radius:12px;background:var(--bg-surface)}
+    .customer-list-pagination[hidden]{display:none!important}
+    .customer-list-page-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+    .customer-list-page{display:inline-grid;place-items:center;min-width:34px;height:34px;padding:0 9px;border:1px solid var(--border-color);border-radius:8px;background:var(--bg-input);color:var(--text-secondary);font:800 .75rem var(--font-code,monospace);cursor:pointer}
+    .customer-list-page.active{background:linear-gradient(135deg,#087fb7,#08a6c7);color:#fff;border-color:transparent}
+    .customer-list-page:disabled{opacity:.35;cursor:not-allowed}
+    .customer-list-meta{font-size:.76rem;color:var(--text-secondary)}
+    .customer-cancel-reason{display:block;margin-top:7px;padding:7px 9px;border-left:3px solid #f59e0b;border-radius:5px;background:rgba(245,158,11,.08);color:#d69a20;font-size:.76rem;line-height:1.5;white-space:normal;overflow-wrap:anywhere}
+    @media(max-width:575.98px){.customer-list-tools .form-control{max-width:none;width:100%}.customer-list-pagination{justify-content:center}.customer-list-meta{width:100%;text-align:center}}
+</style>
 </head>
 <body>
   <!-- Preloader -->
@@ -1555,6 +1573,221 @@
       observe('notificationsListWrap', 'notifications');
       render('orders');
       render('notifications');
+    })();
+  </script>
+
+
+  <script>
+    // Customer order/payment cancellation reasons + 20-record list pagination.
+    // Reads/writes only the existing DB records through DB.load(); no API or
+    // backend/schema changes are introduced here.
+    (function () {
+      'use strict';
+      const PAGE_SIZE = 20;
+      const pagerState = {};
+      const configs = [
+        { id: 'custRechargeHistoryBody', label: 'পেমেন্ট হিস্ট্রি', kind: 'recharge', pagerId: 'custRechargeHistoryPagination' },
+        { id: 'allTransactionsBody', label: 'ট্রানজেকশন', kind: 'transaction', pagerId: 'trxPaginationWrap' }
+      ];
+
+      function safeLoadDB() {
+        try { return window.DB && typeof DB.load === 'function' ? DB.load() : null; }
+        catch (error) { return null; }
+      }
+      function escapeHtml(value) {
+        return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
+          return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch];
+        });
+      }
+      function getCellText(row, index) {
+        return row && row.cells && row.cells[index] ? row.cells[index].textContent.trim() : '';
+      }
+      function removeOldReason(cell) {
+        if (!cell) return;
+        cell.querySelectorAll('.customer-cancel-reason').forEach(el => el.remove());
+      }
+      function addReason(cell, reason, kind, refId) {
+        if (!cell) return;
+        removeOldReason(cell);
+        if (!reason) return;
+        const note = document.createElement('div');
+        note.className = 'customer-cancel-reason';
+        note.dataset.reasonRef = refId || '';
+        note.innerHTML = '<i class="fas fa-info-circle me-1"></i><strong>' +
+          (kind === 'order' ? 'অর্ডার বাতিলের কারণ:' : 'পেমেন্ট বাতিলের কারণ:') +
+          '</strong> ' + escapeHtml(reason);
+        cell.appendChild(note);
+      }
+
+      function refreshCancellationReasons() {
+        const db = safeLoadDB();
+        if (!db) return;
+        const orders = Array.isArray(db.orders) ? db.orders : [];
+        const recharges = Array.isArray(db.recharges) ? db.recharges : [];
+
+        const orderBody = document.getElementById('custOrdersTableBody');
+        if (orderBody) {
+          Array.from(orderBody.rows).forEach(row => {
+            if (row.querySelector('td[colspan]')) return;
+            const firstCell = getCellText(row, 0);
+            const order = orders.find(item => item.id && firstCell.includes(String(item.id)));
+            const statusCell = row.cells && row.cells[4];
+            if (!order || !statusCell) return;
+            const reason = order.cancelReason || order.cancellationReason || order.statusReason || '';
+            addReason(statusCell, order.status === 'Cancelled' ? reason : '', 'order', order.id);
+          });
+        }
+
+        const rechargeBody = document.getElementById('custRechargeHistoryBody');
+        if (rechargeBody) {
+          Array.from(rechargeBody.rows).forEach(row => {
+            if (row.querySelector('td[colspan]')) return;
+            const firstCell = getCellText(row, 0);
+            const recharge = recharges.find(item =>
+              (item.trxId && firstCell.includes(String(item.trxId))) ||
+              (item.id && firstCell.includes(String(item.id)))
+            );
+            const statusCell = row.cells && row.cells[2];
+            if (!recharge || !statusCell) return;
+            const reason = recharge.cancelReason || recharge.rejectionReason || recharge.statusReason || '';
+            addReason(statusCell, (recharge.status === 'Rejected' || recharge.status === 'Cancelled') ? reason : '', 'payment', recharge.id || recharge.trxId);
+          });
+        }
+      }
+
+      function statusFor(row, kind) {
+        const cell = kind === 'recharge' ? row.cells[2] : row.cells[4];
+        const text = (cell ? cell.textContent : row.textContent).toLowerCase();
+        const candidates = ['pending', 'approved', 'rejected', 'cancelled', 'canceled', 'refunded', 'delivered', 'working', 'completed'];
+        for (const value of candidates) if (text.includes(value)) return value[0].toUpperCase() + value.slice(1);
+        if (text.includes('পেন্ডিং')) return 'Pending';
+        if (text.includes('অনুমোদিত') || text.includes('অ্যাপ্রুভ')) return 'Approved';
+        if (text.includes('বাতিল') || text.includes('রিজেক্ট')) return 'Rejected';
+        return 'অন্যান্য';
+      }
+
+      function createListControls(cfg) {
+        const body = document.getElementById(cfg.id);
+        if (!body || body.dataset.customerListEnhanced === '1') return;
+        body.dataset.customerListEnhanced = '1';
+        const tableWrap = body.closest('.table-responsive');
+        if (!tableWrap) return;
+        const toolbar = document.createElement('div');
+        toolbar.className = 'customer-list-tools';
+        toolbar.innerHTML = '<div class="customer-list-meta"><strong>' + escapeHtml(cfg.label) + '</strong>: <span data-customer-total>0</span>টি রেকর্ড</div>' +
+          '<input type="search" class="form-control form-control-sm" placeholder="' + escapeHtml(cfg.label) + ' খুঁজুন..." aria-label="' + escapeHtml(cfg.label) + ' সার্চ">';
+        const filters = document.createElement('div');
+        filters.className = 'customer-counter-filters';
+        let pager = document.getElementById(cfg.pagerId);
+        if (!pager) {
+          pager = document.createElement('div');
+          pager.id = cfg.pagerId;
+          pager.className = 'customer-list-pagination';
+          tableWrap.insertAdjacentElement('afterend', pager);
+        } else {
+          pager.classList.add('customer-list-pagination');
+        }
+        tableWrap.parentElement.insertBefore(toolbar, tableWrap);
+        tableWrap.parentElement.insertBefore(filters, tableWrap);
+        pager.hidden = true;
+        pager.innerHTML = '';
+        pager.addEventListener('click', event => {
+          const button = event.target.closest('button[data-page]');
+          if (!button || button.disabled) return;
+          pagerState[cfg.id].page = Number(button.dataset.page) || 1;
+          renderList(cfg);
+        });
+        filters.addEventListener('click', event => {
+          const button = event.target.closest('button[data-status-filter]');
+          if (!button) return;
+          pagerState[cfg.id].status = button.dataset.statusFilter;
+          pagerState[cfg.id].page = 1;
+          renderList(cfg);
+        });
+        toolbar.querySelector('input').addEventListener('input', event => {
+          pagerState[cfg.id].query = event.target.value.trim().toLowerCase();
+          pagerState[cfg.id].page = 1;
+          renderList(cfg);
+        });
+        pagerState[cfg.id] = { page: 1, status: 'All', query: '' };
+        body._customerListControls = { toolbar, filters, pager };
+        renderList(cfg);
+        if (window.MutationObserver) {
+          const observer = new MutationObserver(() => {
+            pagerState[cfg.id].page = 1;
+            renderList(cfg);
+            refreshCancellationReasons();
+          });
+          observer.observe(body, { childList: true, subtree: false });
+        }
+      }
+
+      function renderList(cfg) {
+        const body = document.getElementById(cfg.id);
+        const controls = body && body._customerListControls;
+        if (!body || !controls) return;
+        const st = pagerState[cfg.id];
+        const all = Array.from(body.rows).filter(row => !row.querySelector('td[colspan]'));
+        const statuses = new Map();
+        all.forEach(row => {
+          const status = statusFor(row, cfg.kind);
+          statuses.set(status, (statuses.get(status) || 0) + 1);
+        });
+        const query = st.query;
+        const filtered = all.filter(row => {
+          const status = statusFor(row, cfg.kind);
+          return (st.status === 'All' || status === st.status) && (!query || row.textContent.toLowerCase().includes(query));
+        });
+        const chips = ['<button type="button" class="customer-counter-filter ' + (st.status === 'All' ? 'active' : '') + '" data-status-filter="All">সকল <strong>' + all.length + '</strong></button>'];
+        statuses.forEach((count, status) => chips.push('<button type="button" class="customer-counter-filter ' + (st.status === status ? 'active' : '') + '" data-status-filter="' + escapeHtml(status) + '">' + escapeHtml(status) + ' <strong>' + count + '</strong></button>'));
+        controls.filters.innerHTML = chips.join('');
+        controls.toolbar.querySelector('[data-customer-total]').textContent = filtered.length;
+
+        const pages = Math.ceil(filtered.length / PAGE_SIZE);
+        st.page = Math.max(1, Math.min(st.page, Math.max(1, pages)));
+        const start = (st.page - 1) * PAGE_SIZE;
+        const end = Math.min(start + PAGE_SIZE, filtered.length);
+        const shown = new Set(filtered.slice(start, end));
+        all.forEach(row => { row.hidden = !shown.has(row); });
+        if (pages <= 1) {
+          controls.pager.hidden = true;
+          controls.pager.innerHTML = '';
+          return;
+        }
+        const numbers = [];
+        const add = n => numbers.push('<button type="button" class="customer-list-page ' + (n === st.page ? 'active' : '') + '" data-page="' + n + '" ' + (n === st.page ? 'aria-current="page"' : '') + '>' + n + '</button>');
+        if (pages <= 7) for (let n=1;n<=pages;n++) add(n);
+        else if (st.page <= 3) { [1,2,3].forEach(add); numbers.push('<span>…</span>'); [pages-1,pages].forEach(add); }
+        else if (st.page >= pages-2) { [1,2].forEach(add); numbers.push('<span>…</span>'); [pages-2,pages-1,pages].forEach(add); }
+        else { add(1); numbers.push('<span>…</span>'); [st.page-1,st.page,st.page+1].forEach(add); numbers.push('<span>…</span>'); add(pages); }
+        controls.pager.hidden = false;
+        controls.pager.innerHTML = '<div class="customer-list-meta">' + (filtered.length ? (start + 1) : 0) + '–' + end + ' / ' + filtered.length + ' · পৃষ্ঠা ' + st.page + ' / ' + pages + '</div>' +
+          '<div class="customer-list-page-buttons"><button type="button" class="customer-list-page" data-page="' + (st.page-1) + '" ' + (st.page===1?'disabled':'') + '>&lt;</button>' + numbers.join('') + '<button type="button" class="customer-list-page" data-page="' + (st.page+1) + '" ' + (st.page===pages?'disabled':'') + '>&gt;</button></div>';
+      }
+
+      function init() {
+        configs.forEach(createListControls);
+        refreshCancellationReasons();
+        const orderBody = document.getElementById('custOrdersTableBody');
+        if (orderBody && window.MutationObserver) {
+          new MutationObserver(refreshCancellationReasons).observe(orderBody, { childList: true, subtree: false });
+        }
+        const rechargeBody = document.getElementById('custRechargeHistoryBody');
+        if (rechargeBody && window.MutationObserver) {
+          new MutationObserver(refreshCancellationReasons).observe(rechargeBody, { childList: true, subtree: false });
+        }
+      }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+      else init();
+
+      // The app may finish server sync after the dashboard scripts are initialized.
+      let attempts = 0;
+      const syncUi = window.setInterval(function () {
+        attempts += 1;
+        refreshCancellationReasons();
+        configs.forEach(createListControls);
+        if (attempts >= 12) window.clearInterval(syncUi);
+      }, 1000);
     })();
   </script>
 
