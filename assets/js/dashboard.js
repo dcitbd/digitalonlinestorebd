@@ -79,6 +79,8 @@ function refreshCustomerDashboard() {
     return;
   }
 
+  renderCustomerSupportMessages();
+
   // Header & Sidebar Info
   document.getElementById('sbCustomerId').textContent = customer.id;
   document.getElementById('topCustomerName').textContent = customer.name;
@@ -687,45 +689,198 @@ function clearNotifDateFilter() {
 
 document.getElementById('notifDateFilter').addEventListener('change', refreshCustomerDashboard);
 
-// Support Ticket Form (Sends to pablicworkdocs@gmail.com, zero contact info shown)
-document.getElementById('supportTicketForm').addEventListener('submit', async function (e) {
-  e.preventDefault();
-  const subject = document.getElementById('stSubject').value.trim();
-  const priority = document.getElementById('stPriority').value;
-  const message = document.getElementById('stMessage').value.trim();
+// Support Ticket Form. A ticket is reported as sent only after the shared DB save succeeds.
+function restoreCustomerMessageDatabaseAfterFailedSave(snapshot, expectedWriteVersion) {
+  if (DB._writeVersion !== expectedWriteVersion) return;
+  try {
+    const restored = JSON.parse(snapshot);
+    DB._cache = restored;
+    DB._lastHash = snapshot;
+    if (typeof DOSB_STORAGE_KEY !== 'undefined') {
+      localStorage.setItem(DOSB_STORAGE_KEY, snapshot);
+    }
+  } catch (error) {
+    console.error('[DOSB] Could not restore local customer message snapshot:', error);
+  }
+}
+
+async function syncLatestCustomerMessageDatabase() {
+  await DB.syncFromServer();
+  if (DB.storageMode !== 'kv') {
+    throw new Error('সার্ভারের সঙ্গে সংযোগ পাওয়া যায়নি। নেটওয়ার্ক/KV সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।');
+  }
+}
+
+async function persistCustomerMessageDatabase(db, snapshot) {
+  const expectedWriteVersion = Number(DB._writeVersion || 0) + 1;
+  const saved = await DB.save(db);
+  if (!saved) {
+    restoreCustomerMessageDatabaseAfterFailedSave(snapshot, expectedWriteVersion);
+    throw new Error('মেসেজ সার্ভারে সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।');
+  }
+}
+
+const supportTicketForm = document.getElementById('supportTicketForm');
+if (supportTicketForm) {
+  supportTicketForm.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    const form = this;
+    if (form.dataset.submitting === 'true') return;
+
+    const subject = document.getElementById('stSubject').value.trim();
+    const priority = document.getElementById('stPriority').value;
+    const message = document.getElementById('stMessage').value.trim();
+    if (!subject || !message) {
+      showToast('বিষয় ও মেসেজ লিখুন।', 'warning');
+      return;
+    }
+
+    form.dataset.submitting = 'true';
+    form.querySelectorAll('button, input, textarea, select').forEach(control => control.disabled = true);
+    showToast('আপনার বার্তা সার্ভারে সংরক্ষণ করা হচ্ছে...', 'info');
+
+    try {
+      await syncLatestCustomerMessageDatabase();
+      const db = DB.load();
+      if (!Array.isArray(db.tickets)) db.tickets = [];
+      const customer = (db.customers || []).find(c => String(c.id) === String(initialCustomer.id));
+      if (!customer || customer.status !== 'Verified') {
+        throw new Error('কাস্টমার তথ্য পাওয়া যায়নি। পুনরায় লগইন করুন।');
+      }
+
+      const ticket = {
+        id: DB.nextId('TKT', db.tickets),
+        customerId: customer.id,
+        customerName: customer.name,
+        customerEmail: customer.email,
+        subject,
+        priority,
+        message,
+        source: 'customer-support',
+        status: 'New',
+        replies: [],
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+      const snapshot = JSON.stringify(db);
+      db.tickets.unshift(ticket);
+      await persistCustomerMessageDatabase(db, snapshot);
+
+      form.reset();
+      renderCustomerSupportMessages();
+      showToast('সাপোর্ট মেসেজ সফলভাবে পাঠানো হয়েছে।', 'success');
+
+      // Email is only a notification side-effect; it must not reverse a saved ticket.
+      try {
+        await sendEmailViaRelay(DOSB_ADMIN_EMAIL, `[Support Ticket ${ticket.id}] ${subject}`, {
+          Ticket_ID: ticket.id,
+          Customer_ID: customer.id,
+          Customer_Name: customer.name,
+          Customer_Email: customer.email,
+          Priority: priority,
+          Message: message
+        });
+      } catch (mailError) {
+        console.warn('[DOSB] Support ticket email notification failed:', mailError);
+      }
+      if (window.Swal && typeof Swal.fire === 'function') {
+        Swal.fire({
+          icon: 'success',
+          title: 'সাপোর্ট মেসেজ পাঠানো হয়েছে!',
+          text: `টিকেট আইডি: ${ticket.id}। এডমিন শীঘ্রই আপনার বার্তা পর্যালোচনা করবেন।`,
+          confirmButtonColor: '#0284c7'
+        });
+      }
+    } catch (error) {
+      console.error('[DOSB] Customer support ticket creation failed:', error);
+      await DB.syncFromServer();
+      renderCustomerSupportMessages();
+      showToast(error.message || 'মেসেজ পাঠানো যায়নি। আবার চেষ্টা করুন।', 'error');
+    } finally {
+      if (form.isConnected) {
+        form.dataset.submitting = 'false';
+        form.querySelectorAll('button, input, textarea, select').forEach(control => control.disabled = false);
+      }
+    }
+  });
+}
+
+// Customer message inbox: displays admin replies and allows follow-up replies.
+function renderCustomerSupportMessages() {
+  const wrap = document.getElementById('customerSupportMessages');
+  if (!wrap || !initialCustomer) return;
   const db = DB.load();
-  const customer = db.customers.find(c => c.id === initialCustomer.id);
+  const tickets = (db.tickets || []).filter(t => String(t.customerId || '') === String(initialCustomer.id))
+    .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  if (!tickets.length) {
+    wrap.innerHTML = '<p class="small text-secondary text-center py-3">এখনও কোনো মেসেজ পাঠাননি।</p>';
+    return;
+  }
+  const statusLabel = { New: 'নতুন', 'In Progress': 'পর্যালোচনাধীন', Replied: 'রিপ্লাই দেওয়া হয়েছে', Closed: 'বন্ধ' };
+  wrap.innerHTML = tickets.map(t => `
+    <article class="p-3 rounded-3" style="background:var(--bg-input);border:1px solid var(--border-color);">
+      <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
+        <strong>${escHtml(t.subject || 'সাপোর্ট মেসেজ')}</strong>
+        <span class="badge ${t.status === 'Closed' ? 'bg-secondary' : t.status === 'Replied' ? 'bg-success' : 'bg-info'}">${escHtml(statusLabel[t.status] || 'নতুন')}</span>
+      </div>
+      <div class="small text-secondary mb-2">${escHtml(t.id || '')} · ${escHtml(t.createdAt ? formatDateBD(t.createdAt) : '')}</div>
+      <div class="small" style="white-space:pre-wrap;overflow-wrap:anywhere;">${escHtml(t.message || '')}</div>
+      ${(Array.isArray(t.replies) ? t.replies : []).map(r => `<div class="mt-3 p-3 rounded-3" style="background:rgba(14,165,233,.08);border-left:3px solid #0ea5e9;"><div class="small fw-bold text-info">${escHtml(r.role === 'customer' ? (r.by || 'আপনি') : (r.by || 'এডমিন'))} · ${escHtml(r.createdAt ? formatDateBD(r.createdAt) : '')}</div><div class="small mt-1" style="white-space:pre-wrap;overflow-wrap:anywhere;">${escHtml(r.message || '')}</div></div>`).join('')}
+      ${t.status === 'Closed' ? '<p class="small text-secondary mt-3 mb-0">এই কথোপকথনটি বন্ধ করা হয়েছে।</p>' : `<form class="customer-ticket-reply-form mt-3" data-ticket-id="${escHtml(t.id)}"><textarea class="form-control form-control-sm mb-2" name="reply" rows="2" placeholder="এডমিনকে রিপ্লাই দিন..." required></textarea><button class="btn btn-sm btn-cyber" type="submit"><i class="fas fa-paper-plane me-1"></i>রিপ্লাই পাঠান</button></form>`}
+    </article>`).join('');
+}
 
-  const ticket = {
-    id: DB.nextId('TKT', db.tickets),
-    customerId: customer.id,
-    customerName: customer.name,
-    customerEmail: customer.email,
-    subject,
-    priority,
-    message,
-    createdAt: new Date().toISOString()
-  };
-  db.tickets.unshift(ticket);
-  DB.save(db);
+document.addEventListener('submit', async function (event) {
+  const form = event.target.closest('.customer-ticket-reply-form');
+  if (!form) return;
+  event.preventDefault();
+  if (form.dataset.submitting === 'true') return;
 
-  showToast('আপনার বার্তা পাঠানো হচ্ছে...', 'info');
-  await sendEmailViaRelay(DOSB_ADMIN_EMAIL, `[Support Ticket ${ticket.id}] ${subject}`, {
-    Ticket_ID: ticket.id,
-    Customer_ID: customer.id,
-    Customer_Name: customer.name,
-    Customer_Email: customer.email,
-    Priority: priority,
-    Message: message
-  });
+  const ticketId = form.dataset.ticketId;
+  const field = form.querySelector('[name="reply"]');
+  const message = field ? field.value.trim() : '';
+  if (!message) {
+    showToast('রিপ্লাই লিখুন।', 'warning');
+    return;
+  }
 
-  this.reset();
-  Swal.fire({
-    icon: 'success',
-    title: 'সাপোর্ট মেসেজ পাঠানো হয়েছে!',
-    text: `টিকেট আইডি: ${ticket.id}। এডমিন শীঘ্রই আপনার বার্তা পর্যালোচনা করবেন।`,
-    confirmButtonColor: '#0284c7'
-  });
+  form.dataset.submitting = 'true';
+  form.querySelectorAll('button, textarea').forEach(control => control.disabled = true);
+  try {
+    await syncLatestCustomerMessageDatabase();
+    const db = DB.load();
+    const ticket = (db.tickets || []).find(t =>
+      String(t.id) === String(ticketId) && String(t.customerId) === String(initialCustomer.id)
+    );
+    if (!ticket) throw new Error('মেসেজটি পাওয়া যায়নি। পেজ রিফ্রেশ করে আবার চেষ্টা করুন।');
+    if (ticket.status === 'Closed') throw new Error('এই কথোপকথনটি বন্ধ। নতুন মেসেজ পাঠান।');
+
+    const snapshot = JSON.stringify(db);
+    if (!Array.isArray(ticket.replies)) ticket.replies = [];
+    ticket.replies.push({
+      by: initialCustomer.name || 'Customer',
+      role: 'customer',
+      customerId: initialCustomer.id,
+      message,
+      createdAt: new Date().toISOString()
+    });
+    ticket.status = 'In Progress';
+    ticket.updatedAt = new Date().toISOString();
+    await persistCustomerMessageDatabase(db, snapshot);
+
+    renderCustomerSupportMessages();
+    showToast('আপনার রিপ্লাই সফলভাবে পাঠানো হয়েছে।', 'success');
+  } catch (error) {
+    console.error('[DOSB] Customer message reply failed:', error);
+    await DB.syncFromServer();
+    renderCustomerSupportMessages();
+    showToast(error.message || 'রিপ্লাই পাঠানো যায়নি। আবার চেষ্টা করুন।', 'error');
+  } finally {
+    if (form.isConnected) {
+      form.dataset.submitting = 'false';
+      form.querySelectorAll('button, textarea').forEach(control => control.disabled = false);
+    }
+  }
 });
 
 // Profile & Password Update
@@ -777,11 +932,20 @@ document.getElementById('changePasswordForm').addEventListener('submit', functio
   showToast('পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে।', 'success');
 });
 
-// Init + Live Server Sync (updates automatically across browsers)
+// Init + Live Server Sync (single-flight polling avoids overlapping GETs).
 refreshCustomerDashboard();
-DB.syncFromServer().then(() => refreshCustomerDashboard());
-setInterval(() => {
-  DB.syncFromServer().then(changed => {
+let customerSyncInFlight = false;
+async function syncCustomerDashboardFromServer() {
+  if (customerSyncInFlight) return;
+  customerSyncInFlight = true;
+  try {
+    const changed = await DB.syncFromServer();
     if (changed) refreshCustomerDashboard();
-  });
-}, 12000);
+  } catch (error) {
+    console.error('[DOSB] Customer live sync failed:', error);
+  } finally {
+    customerSyncInFlight = false;
+  }
+}
+syncCustomerDashboardFromServer();
+setInterval(syncCustomerDashboardFromServer, 5000);

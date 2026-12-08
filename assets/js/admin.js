@@ -499,7 +499,7 @@ function renderAdminOrders(db) {
   const list = admOrdFilter === 'All' ? db.orders : db.orders.filter(o => o.status === admOrdFilter);
   const tbody = document.getElementById('admOrdersBody');
   if (!list.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-secondary py-4">কোনো অর্ডার নেই।</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-secondary py-4">কোনো অর্ডার নেই।</td></tr>';
     return;
   }
 
@@ -1202,7 +1202,7 @@ function renderAdminMessages(db) {
   const visible = filtered.slice(start, start + ADM_MESSAGE_PAGE_SIZE);
 
   if (!visible.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-secondary py-4">কোনো মেসেজ পাওয়া যায়নি।</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-secondary py-4">কোনো মেসেজ পাওয়া যায়নি।</td></tr>';
     pager.innerHTML = '';
     return;
   }
@@ -1231,6 +1231,21 @@ function renderAdminMessages(db) {
         <div class="small text-secondary mt-1" style="white-space:pre-wrap;overflow-wrap:anywhere;">${escHtml(messageText)}</div>
       </td>
       <td><span class="badge ${isHomeContact ? 'bg-info bg-opacity-10 text-info' : 'bg-secondary bg-opacity-25 text-secondary'}">${sourceLabel}</span></td>
+      <td style="min-width:260px;">
+        <div class="d-flex align-items-center gap-2 mb-2">
+          <select class="form-select form-select-sm" id="admMsgStatus-${escHtml(ticket.id)}" aria-label="মেসেজ স্ট্যাটাস">
+            ${['New','In Progress','Replied','Closed'].map(st => `<option value="${st}" ${(ticket.status || 'New') === st ? 'selected' : ''}>${({'New':'নতুন','In Progress':'চলমান','Replied':'রিপ্লাই দেওয়া হয়েছে','Closed':'বন্ধ'}[st])}</option>`).join('')}
+          </select>
+          <button type="button" class="btn btn-sm btn-cyber-outline" onclick="updateAdminMessageStatus('${escHtml(ticket.id)}')">আপডেট</button>
+        </div>
+        ${(Array.isArray(ticket.replies) ? ticket.replies : []).map(rep => `<div class="small p-2 rounded mb-1" style="background:var(--bg-input);"><strong>${escHtml(rep.role === 'customer' ? (rep.by || 'কাস্টমার') : (rep.by || 'এডমিন'))}</strong> · ${escHtml(rep.createdAt ? formatDateBD(rep.createdAt) : '')}<div style="white-space:pre-wrap;overflow-wrap:anywhere;">${escHtml(rep.message || '')}</div></div>`).join('')}
+        ${ticket.status === 'Closed'
+          ? '<div class="small text-secondary mt-2">এই কথোপকথন বন্ধ। রিপ্লাই দিতে হলে আগে স্ট্যাটাস পরিবর্তন করুন।</div>'
+          : `<form onsubmit="sendAdminMessageReply(event, '${escHtml(ticket.id)}')">
+              <textarea class="form-control form-control-sm mb-2" id="admMsgReply-${escHtml(ticket.id)}" rows="2" placeholder="কাস্টমারকে রিপ্লাই লিখুন..." required></textarea>
+              <button type="submit" class="btn btn-sm btn-cyber"><i class="fas fa-reply me-1"></i>রিপ্লাই পাঠান</button>
+            </form>`}
+      </td>
     </tr>`;
   }).join('');
 
@@ -1271,6 +1286,116 @@ function renderAdminMessages(db) {
     </div>`;
 }
 
+// Message actions always start from the latest shared snapshot. The API and
+// database schema remain unchanged; this only makes the existing client flow safer.
+async function syncLatestMessageDatabase() {
+  await DB.syncFromServer();
+  if (DB.storageMode !== 'kv') {
+    throw new Error('সার্ভারের সর্বশেষ ডেটা পাওয়া যায়নি। নেটওয়ার্ক/KV সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।');
+  }
+}
+
+function restoreMessageDatabaseAfterFailedSave(snapshot, expectedWriteVersion) {
+  // Do not roll back a newer mutation from another action in this same tab.
+  if (DB._writeVersion !== expectedWriteVersion) return;
+  try {
+    const restored = JSON.parse(snapshot);
+    DB._cache = restored;
+    DB._lastHash = snapshot;
+    if (typeof DOSB_STORAGE_KEY !== 'undefined') {
+      localStorage.setItem(DOSB_STORAGE_KEY, snapshot);
+    }
+  } catch (error) {
+    console.error('[DOSB] Could not restore local message snapshot:', error);
+  }
+}
+
+async function saveAdminMessageMutation(db, snapshot) {
+  const expectedWriteVersion = Number(DB._writeVersion || 0) + 1;
+  const saved = await DB.save(db);
+  if (!saved) {
+    restoreMessageDatabaseAfterFailedSave(snapshot, expectedWriteVersion);
+    throw new Error('মেসেজ সার্ভারে সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।');
+  }
+}
+
+async function updateAdminMessageStatus(ticketId) {
+  const select = document.getElementById(`admMsgStatus-${ticketId}`);
+  if (!select) return;
+  const nextStatus = select.value;
+  const allowedStatuses = ['New', 'In Progress', 'Replied', 'Closed'];
+  if (!allowedStatuses.includes(nextStatus)) {
+    showToast('সঠিক মেসেজ স্ট্যাটাস নির্বাচন করুন।', 'warning');
+    return;
+  }
+
+  const button = select.parentElement ? select.parentElement.querySelector('button') : null;
+  if (button) button.disabled = true;
+  try {
+    await syncLatestMessageDatabase();
+    const db = DB.load();
+    const ticket = (db.tickets || []).find(item => String(item.id) === String(ticketId));
+    if (!ticket) throw new Error('মেসেজটি আর পাওয়া যাচ্ছে না। তালিকা রিফ্রেশ করে দেখুন।');
+
+    const snapshot = JSON.stringify(db);
+    ticket.status = nextStatus;
+    ticket.updatedAt = new Date().toISOString();
+    await saveAdminMessageMutation(db, snapshot);
+
+    renderAdminMessages(DB.load());
+    showToast('মেসেজের স্ট্যাটাস আপডেট হয়েছে।', 'success');
+  } catch (error) {
+    console.error('[DOSB] Admin message status update failed:', error);
+    await DB.syncFromServer();
+    renderAdminMessages(DB.load());
+    showToast(error.message || 'স্ট্যাটাস আপডেট করা যায়নি।', 'error');
+  } finally {
+    if (button && button.isConnected) button.disabled = false;
+  }
+}
+
+async function sendAdminMessageReply(event, ticketId) {
+  if (event) event.preventDefault();
+  const field = document.getElementById(`admMsgReply-${ticketId}`);
+  const message = field ? field.value.trim() : '';
+  if (!message) { showToast('রিপ্লাই লিখুন।', 'warning'); return; }
+
+  const form = field && field.closest('form');
+  if (form && form.dataset.submitting === 'true') return;
+  if (form) {
+    form.dataset.submitting = 'true';
+    form.querySelectorAll('button, textarea').forEach(control => control.disabled = true);
+  }
+
+  try {
+    await syncLatestMessageDatabase();
+    const db = DB.load();
+    const ticket = (db.tickets || []).find(item => String(item.id) === String(ticketId));
+    if (!ticket) throw new Error('মেসেজটি আর পাওয়া যাচ্ছে না। তালিকা রিফ্রেশ করে দেখুন।');
+    if (ticket.status === 'Closed') throw new Error('এই কথোপকথন বন্ধ। রিপ্লাই দিতে আগে স্ট্যাটাস পরিবর্তন করুন।');
+
+    const snapshot = JSON.stringify(db);
+    if (!Array.isArray(ticket.replies)) ticket.replies = [];
+    ticket.replies.push({ by: (currentAdmin && currentAdmin.name) ? currentAdmin.name : 'Admin', role: 'admin', message, createdAt: new Date().toISOString() });
+    ticket.status = 'Replied';
+    ticket.updatedAt = new Date().toISOString();
+    await saveAdminMessageMutation(db, snapshot);
+
+    renderAdminMessages(DB.load());
+    showToast('কাস্টমারকে রিপ্লাই পাঠানো হয়েছে।', 'success');
+  } catch (error) {
+    console.error('[DOSB] Admin message reply failed:', error);
+    await DB.syncFromServer();
+    renderAdminMessages(DB.load());
+    showToast(error.message || 'রিপ্লাই পাঠানো যায়নি।', 'error');
+  } finally {
+    if (form && form.isConnected) {
+      form.dataset.submitting = 'false';
+      form.querySelectorAll('button, textarea').forEach(control => control.disabled = false);
+    }
+  }
+}
+
 const admMessagesSearchInput = document.getElementById('admMessagesSearch');
 if (admMessagesSearchInput) {
   admMessagesSearchInput.addEventListener('input', function () {
@@ -1297,147 +1422,10 @@ function populateSettingsForms(db) {
   document.getElementById('pmNagadPer').value = pm.nagadPersonal || '';
   document.getElementById('pmRocketPer').value = pm.rocketPersonal || '';
 
-  const tWrap = document.getElementById('admTicketsWrap');
-  if (tWrap) {
-    const tickets = Array.isArray(db.tickets) ? db.tickets : [];
-    if (!tickets.length) {
-      tWrap.innerHTML = '<div class="small text-secondary text-center py-3">এখনও কোনো সাপোর্ট টিকেট আসেনি।</div>';
-    } else {
-      tWrap.innerHTML = tickets.map(t => {
-        const customer = (db.customers || []).find(c =>
-          (t.customerId && c.id === t.customerId) ||
-          (t.customerEmail && String(c.email || '').toLowerCase() === String(t.customerEmail).toLowerCase())
-        );
-        const customerId = t.customerId || (customer && customer.id) || 'আইডি পাওয়া যায়নি';
-        const customerName = t.customerName || (customer && customer.name) || 'নাম পাওয়া যায়নি';
-        return `
-          <article class="admin-list-record p-3 rounded-3" data-status="${escHtml(t.status || t.priority || 'New')}" style="background:var(--bg-input);border:1px solid var(--border-color);">
-            <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap small">
-              <strong class="text-info">${escHtml(t.subject || 'বিষয় উল্লেখ নেই')}</strong>
-              <span class="badge bg-secondary">${escHtml(t.priority || 'Normal')}</span>
-            </div>
-            <div class="small mt-1"><span class="font-code text-info">${escHtml(customerId)}</span> · <strong>${escHtml(customerName)}</strong></div>
-            <div class="small text-secondary">${escHtml(t.customerEmail || (customer && customer.email) || '')}${t.createdAt ? ' · ' + escHtml(formatDateBD(t.createdAt)) : ''}</div>
-            <div class="small mt-2" style="white-space:pre-wrap;overflow-wrap:anywhere;">${escHtml(t.message || t.body || '')}</div>
-          </article>`;
-      }).join('');
-    }
-  }
 
-  renderDetectedCustomerMessages(db);
+  // Support conversations are managed only in the Messages inbox.
+
 }
-
-// Display homepage/contact messages and customer token-related records already
-// present in the existing database object. This does not create/change API routes
-// or the server-side database schema.
-function renderDetectedCustomerMessages(db) {
-  const settingsForm = document.getElementById('audioSettingsForm');
-  if (!settingsForm) return;
-  let panel = document.getElementById('admDetectedMessagesPanel');
-  if (!panel) {
-    panel = document.createElement('section');
-    panel.id = 'admDetectedMessagesPanel';
-    panel.className = 'dev-card p-3 mt-3';
-    const anchor = document.getElementById('admTicketsWrap');
-    (anchor && anchor.parentElement ? anchor.parentElement : settingsForm.parentElement).appendChild(panel);
-  }
-
-  const keys = Object.keys(db || {}).filter(key =>
-    Array.isArray(db[key]) && /message|contact|inquir|token|ticket|query|lead/i.test(key) && key !== 'tickets'
-  );
-  if (!keys.length) {
-    panel.innerHTML = `
-      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-        <h6 class="fw-bold mb-0"><i class="fas fa-inbox text-info me-2"></i>হোমপেজ মেসেজ ও কাস্টমার টোকেন</h6>
-        <span class="badge bg-secondary">0 রেকর্ড</span>
-      </div>
-      <p class="small text-secondary mb-0">বর্তমান ডেটাবেসে আলাদা Home Page Message / Token collection পাওয়া যায়নি। এমন ডেটা অন্য কোনো collection-এ সংরক্ষিত হলে তার নাম/স্কিমা না জানা পর্যন্ত সেটি এখানে দেখানো সম্ভব নয়।</p>`;
-    return;
-  }
-
-  const rows = [];
-  keys.forEach(key => (db[key] || []).forEach((record, index) => {
-    const item = record && typeof record === 'object' ? record : { message: String(record) };
-    const customer = (db.customers || []).find(c =>
-      (item.customerId && c.id === item.customerId) ||
-      (item.customer_id && c.id === item.customer_id) ||
-      (item.userId && c.id === item.userId) ||
-      (item.user_id && c.id === item.user_id) ||
-      (item.clientId && c.id === item.clientId) ||
-      (item.client_id && c.id === item.client_id) ||
-      (item.email && String(c.email || '').toLowerCase() === String(item.email).toLowerCase()) ||
-      (item.customerEmail && String(c.email || '').toLowerCase() === String(item.customerEmail).toLowerCase()) ||
-      (item.customer_email && String(c.email || '').toLowerCase() === String(item.customer_email).toLowerCase()) ||
-      (item.mobile && String(c.mobile || '') === String(item.mobile))
-    );
-    const customerId = item.customerId || item.customer_id || item.userId || item.user_id || item.clientId || item.client_id || (customer && customer.id) || 'আইডি পাওয়া যায়নি';
-    const customerName = item.customerName || item.customer_name || item.userName || item.clientName || item.client_name || item.name || item.fullName || item.full_name || (customer && customer.name) || 'নাম পাওয়া যায়নি';
-    const message = item.message || item.body || item.text || item.content || item.description || item.subject || item.request || '';
-    const token = item.token || item.otp || item.tokenNumber || item.token_number || item.code || '';
-    const date = item.createdAt || item.created_at || item.createdOn || item.submittedAt || item.submitted_at || item.requestedAt || item.tokenTime || item.token_time || item.generatedAt || item.generated_at || item.date || item.time || item.timestamp || ''; 
-    const status = item.status || item.priority || 'New';
-    rows.push({
-      key, index, id: item.id || item.ticketId || item.tokenId || `${key}-${index + 1}`,
-      customerId, customerName, message, token, date, status,
-      type: /token/i.test(key) ? 'কাস্টমার টোকেন' : (/contact|home/i.test(key) ? 'হোমপেজ মেসেজ' : 'কাস্টমার মেসেজ')
-    });
-  }));
-
-  panel.innerHTML = `
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-      <div><h6 class="fw-bold mb-0"><i class="fas fa-inbox text-info me-2"></i>হোমপেজ মেসেজ ও কাস্টমার টোকেন</h6><small class="text-secondary">বিদ্যমান ডেটাবেস কালেকশন থেকে শনাক্ত করা রেকর্ড</small></div>
-      <span class="badge bg-info bg-opacity-10 text-info">${rows.length} রেকর্ড</span>
-    </div>
-    <div id="admDetectedMessagesList" class="d-flex flex-column gap-2">
-      ${rows.length ? rows.map(r => `
-        <article class="admin-list-record p-3 rounded-3" data-status="${escHtml(r.status)}" style="background:var(--bg-input);border:1px solid var(--border-color);">
-          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <span class="badge bg-info bg-opacity-10 text-info">${escHtml(r.type)} · ${escHtml(r.key)}</span>
-            <span class="badge bg-secondary">${escHtml(r.status)}</span>
-          </div>
-          <div class="small mt-2"><span class="font-code text-info">${escHtml(r.customerId)}</span> · <strong>${escHtml(r.customerName)}</strong></div>
-          <div class="small text-secondary">রেকর্ড: ${escHtml(r.id)} ${r.date ? ' · ' + escHtml(String(r.date)) : ''}</div>
-          ${r.token ? `<div class="small mt-1"><strong>টোকেন:</strong> <span class="font-code">${escHtml(r.token)}</span></div>` : ''}
-          ${r.message ? `<div class="small mt-1" style="white-space:pre-wrap;overflow-wrap:anywhere;">${escHtml(r.message)}</div>` : '<div class="small text-secondary mt-1">মেসেজের তথ্য নেই।</div>'}
-        </article>`).join('') : '<div class="text-secondary small py-2">কোনো মেসেজ বা টোকেন রেকর্ড নেই।</div>'}
-    </div>`;
-}
-
-document.getElementById('audioSettingsForm').addEventListener('submit', function (e) {
-  e.preventDefault();
-  const db = DB.load();
-  db.settings.audio = {
-    anthemEnabled: document.getElementById('setAnthemEnabled').checked,
-    anthemTitle: document.getElementById('setAnthemTitle').value.trim(),
-    anthemUrl: document.getElementById('setAnthemUrl').value.trim(),
-    surahEnabled: document.getElementById('setSurahEnabled').checked,
-    surahTitle: document.getElementById('setSurahTitle').value.trim(),
-    surahUrl: document.getElementById('setSurahUrl').value.trim()
-  };
-  DB.save(db);
-  showToast('জাতীয় সংগীত ও সূরা অডিও সেটিংস সংরক্ষিত হয়েছে।', 'success');
-});
-
-document.getElementById('paymentNumbersForm').addEventListener('submit', function (e) {
-  e.preventDefault();
-  const db = DB.load();
-  db.settings.paymentMethods = {
-    bkashPayment: document.getElementById('pmBkashPay').value.trim(),
-    bkashPersonal: document.getElementById('pmBkashPer').value.trim(),
-    nagadPayment: document.getElementById('pmNagadPay').value.trim(),
-    nagadPersonal: document.getElementById('pmNagadPer').value.trim(),
-    rocketPersonal: document.getElementById('pmRocketPer').value.trim()
-  };
-  DB.save(db);
-  showToast('পেমেন্ট ও পার্সোনাল নাম্বার আপডেট হয়েছে।', 'success');
-});
-
-
-// ==========================================================================
-// 4B. HOME PAGE PRODUCTS MANAGEMENT (Add / Edit / Delete with Live Preview)
-// ==========================================================================
-let admHomeProdFilter = 'All';
-let uploadedHomeProdImgData = '';
 
 function renderAdminHomeProducts(db) {
   const cats = ['All', ...new Set(db.homeProducts.map(p => p.category))];
@@ -1596,8 +1584,6 @@ function updateAdminLiveBadge() {
     { id: 'admHomeProductsBody', label: 'হোম প্রোডাক্ট', type: 'table' },
     { id: 'admPaymentsBody', label: 'পেমেন্ট', type: 'table' },
     { id: 'admBlocklistBody', label: 'ব্লক লিস্ট', type: 'table' },
-    { id: 'admTicketsWrap', label: 'সাপোর্ট মেসেজ', type: 'cards' },
-    { id: 'admDetectedMessagesList', label: 'হোমপেজ মেসেজ / টোকেন', type: 'cards' }
   ];
   const state = {};
   const number = n => new Intl.NumberFormat('en-US').format(n);
@@ -1784,18 +1770,23 @@ function updateAdminLiveBadge() {
   }
 })();
 
-// Init + Live Server Sync (updates automatically across browsers)
+// Init + Live Server Sync (single-flight polling avoids overlapping GETs).
 initAutoServiceId();
 ensureOrderCancellationReasonField();
 refreshAdminPanel();
-DB.syncFromServer().then(() => {
-  initAutoServiceId();
-  refreshAdminPanel();
-  updateAdminLiveBadge();
-});
-setInterval(() => {
-  DB.syncFromServer().then(changed => {
+let adminSyncInFlight = false;
+async function syncAdminPanelFromServer() {
+  if (adminSyncInFlight) return;
+  adminSyncInFlight = true;
+  try {
+    const changed = await DB.syncFromServer();
     updateAdminLiveBadge();
     if (changed) refreshAdminPanel();
-  });
-}, 12000);
+  } catch (error) {
+    console.error('[DOSB] Admin live sync failed:', error);
+  } finally {
+    adminSyncInFlight = false;
+  }
+}
+syncAdminPanelFromServer();
+setInterval(syncAdminPanelFromServer, 5000);

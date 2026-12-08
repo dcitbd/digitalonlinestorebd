@@ -5,7 +5,7 @@ Digital Online Store BD — আপডেট নোট
 2. মেসেজ TKT-xxxx আইডি, নাম, ইমেইল, (মিলে গেলে) কাস্টমার আইডি, তারিখ, বার্তা এবং source=home-contact সহ সেভ হয়।
 3. Admin Panel-এ আলাদা “মেসেজ ইনবক্স” মেনু যুক্ত হয়েছে।
 4. ইনবক্সে হোমপেজ Contact এবং কাস্টমার সাপোর্ট মেসেজের ডিজিটাল কাউন্টার ফিল্টার, সার্চ ও প্রতি পেজে ২০টি করে পেজিনেশন রয়েছে।
-5. Admin Panel-এর বিদ্যমান DB sync-এর মাধ্যমে নতুন মেসেজ সর্বোচ্চ ১২ সেকেন্ডের মধ্যে রিফ্রেশ হয়; মেসেজ ইনবক্সে রিফ্রেশ বাটনও আছে।
+5. Admin ও Customer Dashboard-এ একবারে একটি করে sync request চলে; browser polling interval ৫ সেকেন্ড। Cloudflare KV-এর cross-location propagation দেরি হতে পারে—নিচের QA নোট দেখুন।
 6. আগের customer dashboard ও admin JavaScript আপডেট (অর্ডার/পেমেন্ট বাতিলের কারণ দেখানো ও তালিকা নিয়ন্ত্রণ) সংরক্ষিত আছে।
 
 পরিবর্তিত ফাইল:
@@ -22,3 +22,17 @@ Backend/Server ফাইল পরিবর্তন করা হয়নি:
 
 ইনস্টল:
 ZIP Extract করে প্রজেক্টের আগের ফাইলগুলোর জায়গায় নতুন ফাইলগুলো আপলোড করুন। সম্পূর্ণ প্রজেক্ট ZIP ব্যবহার করলে একই ফোল্ডার স্ট্রাকচার বজায় রেখে deploy করুন। Cloudflare STORE_DB KV binding আগের মতো সেট থাকতে হবে।
+
+
+সর্বশেষ Message Flow Bug Fix:
+7. Admin reply/status এবং customer ticket/reply সেভ সম্পন্ন হওয়ার পরই সফলতার বার্তা দেখায়।
+8. Message action-এর আগে shared DB থেকে সর্বশেষ snapshot নেওয়া হয়।
+9. সেভ ব্যর্থ হলে optimistic local পরিবর্তন rollback করার চেষ্টা করা হয় এবং error দেখানো হয়।
+10. Duplicate submit প্রতিরোধ, Closed conversation-এ reply lock এবং reply author role সংরক্ষণ যুক্ত হয়েছে।
+11. Admin/Customer live sync polling ৫ সেকেন্ডে করা হয়েছে; একই ড্যাশবোর্ডে overlapping polling request প্রতিরোধ করা হয়েছে।
+
+এই পর্যায়ে পরিবর্তিত হয়েছে শুধু:
+- assets/js/admin.js
+- assets/js/dashboard.js
+
+Backend/API/DB schema files অপরিবর্তিত। Automated message-flow test ও JavaScript syntax checks চালানো হয়েছে। Production Cloudflare account-এ লাইভ browser-to-browser test এই পরিবেশ থেকে করা হয়নি।

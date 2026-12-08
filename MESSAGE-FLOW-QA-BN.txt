@@ -1,0 +1,25 @@
+Digital Online Store BD — Message Flow QA Report
+
+পরীক্ষার ফলাফল: সব scripted client-flow checks PASS
+
+পরীক্ষিত বিষয়সমূহ:
+1. Admin message status update: server save success-এর পর status persisted।
+2. Admin reply: reply thread-এ যুক্ত হয়, author admin হিসেবে সেভ হয়, status Replied হয়।
+3. Admin renderer: reply text ও admin name inbox-এ দেখা যায়।
+4. Customer ticket creation: customer ID/name সহ tickets collection-এ সংরক্ষিত হয়।
+5. Customer dashboard: admin reply render করে।
+6. Customer reply: reply thread-এ যুক্ত হয়, role customer হয়, status In Progress হয়।
+7. Admin refresh/sync: customer reply admin inbox data-তে ফিরে আসে।
+8. Closed ticket: customer/admin reply rejected।
+9. Duplicate submit: দ্রুত double submit-এ একটিই reply যুক্ত হয়।
+10. Save failure: success toast দেখায় না; failed optimistic local mutation rollback করা হয়।
+11. Live-sync poller: overlapping sync call single-flight guard-এ আটকে যায়; 5-second polling configured।
+12. JavaScript syntax check: admin.js, dashboard.js, db.js এবং project-এর অন্যান্য JS files PASS।
+
+সীমাবদ্ধতা:
+- এই QA shared API/KV-কে simulate করে client workflows পরীক্ষা করেছে; production URL-এ দুই বাস্তব browser/account দিয়ে পরীক্ষা করা হয়নি।
+- Project-এর backend একই DB object-কে একটি Workers KV key-তে রাখে। Cloudflare KV eventually consistent; অন্য location-এ পরিবর্তন 60 seconds বা তার বেশি দেরিতে দেখা যেতে পারে। KV atomic transaction দেয় না।
+- Backend অপরিবর্তিত রাখার শর্তে cross-device immediate consistency বা simultaneous multi-writer conflict-এর শতভাগ নিশ্চয়তা দেওয়া যায় না।
+
+Backend files unchanged: worker.js, functions/api/db.js, assets/js/db.js, wrangler.jsonc.
+Changed code files: assets/js/admin.js, assets/js/dashboard.js.
