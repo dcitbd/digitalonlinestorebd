@@ -172,7 +172,7 @@ function renderAdminCustomers(db) {
   }
 
   tbody.innerHTML = list.map(c => `
-    <tr>
+    <tr data-status="${escHtml(c.status)}">
       <td><span class="font-code small text-info">${escHtml(c.id)}</span><br><strong>${escHtml(c.name)}</strong></td>
       <td class="small">${escHtml(c.email)}<br><span class="font-code text-secondary">${escHtml(c.mobile)}</span></td>
       <td class="small">${escHtml(c.address || '-')}</td>
@@ -505,7 +505,7 @@ function renderAdminOrders(db) {
     }
 
     return `
-      <tr>
+      <tr data-status="${escHtml(o.status)}">
         <td>
           <span class="font-code small text-info">${escHtml(o.customerId)}</span><br>
           <strong>${escHtml(o.customerName)}</strong>
@@ -516,7 +516,10 @@ function renderAdminOrders(db) {
           <span class="badge bg-info bg-opacity-10 text-info small">${escHtml(o.serviceType)}</span>
           <span class="font-digital small text-success ms-1">${formatBDT(o.price)}</span>
         </td>
-        <td class="small" style="max-width:230px;">${escHtml(o.serviceDetails)}</td>
+        <td class="small" style="max-width:230px;">
+          ${escHtml(o.serviceDetails)}
+          ${o.status === 'Cancelled' && (o.cancelReason || o.cancellationReason) ? `<div class="admin-reason-note mt-2"><i class="fas fa-info-circle me-1"></i><strong>বাতিলের কারণ:</strong> ${escHtml(o.cancelReason || o.cancellationReason)}</div>` : ''}
+        </td>
         <td>
           ${deliveryCol}
           <button class="btn btn-xs btn-cyber-outline mt-1 py-0 px-2 small" onclick="openOrderDeliveryModal('${o.id}')">
@@ -541,13 +544,53 @@ function renderAdminOrders(db) {
 
 function setAdmOrdFilter(f) { admOrdFilter = f; refreshAdminPanel(); }
 
-function changeOrderStatus(orderId, newStatus) {
+async function changeOrderStatus(orderId, newStatus) {
   const db = DB.load();
   const o = db.orders.find(x => x.id === orderId);
   if (!o) return;
-  o.status = newStatus;
 
-  // Auto-refund if Admin cancels/rejects order
+  let cancelReason = '';
+  if (newStatus === 'Cancelled') {
+    const result = await Swal.fire({
+      icon: 'warning',
+      title: 'অর্ডার বাতিলের কারণ লিখুন',
+      text: `অর্ডার ${o.id} বাতিলের কারণ কাস্টমার ড্যাশবোর্ডে দেখানো হবে।`,
+      input: 'textarea',
+      inputLabel: 'বাতিলের কারণ',
+      inputValue: o.cancelReason || o.cancellationReason || '',
+      inputPlaceholder: 'কেন অর্ডারটি বাতিল করা হচ্ছে তা লিখুন...',
+      inputAttributes: { rows: 4, maxlength: 1000, 'aria-label': 'অর্ডার বাতিলের কারণ' },
+      inputValidator: value => String(value || '').trim() ? undefined : 'বাতিলের কারণ লিখতে হবে।',
+      showCancelButton: true,
+      confirmButtonText: 'কারণসহ বাতিল করুন',
+      cancelButtonText: 'ফিরে যান',
+      confirmButtonColor: '#e11d48',
+      cancelButtonColor: '#64748b',
+      reverseButtons: true,
+      allowOutsideClick: false
+    });
+    if (!result.isConfirmed) {
+      refreshAdminPanel();
+      return;
+    }
+    cancelReason = String(result.value || '').trim();
+  }
+
+  const wasCancelled = o.status === 'Cancelled';
+  o.status = newStatus;
+  if (newStatus === 'Cancelled') {
+    o.cancelReason = cancelReason;
+    o.cancellationReason = cancelReason;
+    o.statusReason = cancelReason;
+    o.cancelledAt = new Date().toISOString();
+  } else {
+    delete o.cancelReason;
+    delete o.cancellationReason;
+    delete o.statusReason;
+    delete o.cancelledAt;
+  }
+
+  // Keep existing refund workflow; prevent duplicate refunds.
   if (newStatus === 'Cancelled' && !o.refunded) {
     o.refunded = true;
     const cust = db.customers.find(c => c.id === o.customerId);
@@ -555,12 +598,57 @@ function changeOrderStatus(orderId, newStatus) {
       cust.balance = Number(cust.balance) + Number(o.price);
       DB.pushTransaction(db, cust.id, 'Refund', `এডমিন অর্ডার রিজেক্ট - টাকা ফেরত (${o.id})`, o.price, '+', 'Refunded', o.id);
     }
-    showToast(`অর্ডার ${o.id} বাতিল করা হয়েছে এবং ${formatBDT(o.price)} কাস্টমারের ব্যালেন্সে ফেরত গেছে।`, 'info');
+  }
+
+  const saved = await DB.save(db);
+  if (saved === false) {
+    showToast('অর্ডারের স্ট্যাটাস ও কারণ সার্ভারে সংরক্ষণ করা যায়নি।', 'error');
+    return;
+  }
+  refreshAdminPanel();
+  if (newStatus === 'Cancelled' && !wasCancelled) {
+    showToast(`অর্ডার ${o.id} বাতিল হয়েছে। কারণ কাস্টমার ড্যাশবোর্ডে দেখানো হবে।`, 'info');
   } else {
     showToast(`অর্ডার স্ট্যাটাস "${newStatus}" আপডেট হয়েছে।`, 'success');
   }
-  DB.save(db);
-  refreshAdminPanel();
+}
+
+function ensureOrderCancellationReasonField() {
+  const statusSelect = document.getElementById('odStatus');
+  const form = document.getElementById('orderDeliveryForm');
+  if (!statusSelect || !form) return null;
+
+  let wrap = document.getElementById('odCancelReasonWrap');
+  if (!wrap) {
+    wrap = document.createElement('div');
+    wrap.id = 'odCancelReasonWrap';
+    wrap.className = 'mb-3 d-none';
+    wrap.innerHTML = `
+      <label for="odCancelReason" class="form-label fw-semibold text-danger">অর্ডার বাতিলের কারণ <span class="text-danger">*</span></label>
+      <textarea id="odCancelReason" class="form-control" rows="3" maxlength="1000" placeholder="কাস্টমারকে যে কারণটি জানাতে চান তা লিখুন..."></textarea>
+      <small class="text-secondary">এই কারণটি কাস্টমার ড্যাশবোর্ডে অর্ডারের স্ট্যাটাসের নিচে দেখা যাবে।</small>
+    `;
+    const statusField = statusSelect.closest('.mb-3') || statusSelect.parentElement;
+    statusField.insertAdjacentElement('afterend', wrap);
+  }
+  if (!statusSelect.dataset.cancelReasonBound) {
+    statusSelect.addEventListener('change', syncOrderCancellationReasonField);
+    statusSelect.dataset.cancelReasonBound = '1';
+  }
+  syncOrderCancellationReasonField();
+  return wrap;
+}
+
+function syncOrderCancellationReasonField() {
+  const statusSelect = document.getElementById('odStatus');
+  const wrap = document.getElementById('odCancelReasonWrap');
+  const input = document.getElementById('odCancelReason');
+  if (!statusSelect || !wrap || !input) return;
+  const required = statusSelect.value === 'Cancelled';
+  wrap.classList.toggle('d-none', !required);
+  input.required = required;
+  input.disabled = !required;
+  input.classList.remove('is-invalid');
 }
 
 function openOrderDeliveryModal(orderId) {
@@ -572,6 +660,10 @@ function openOrderDeliveryModal(orderId) {
   document.getElementById('odText').value = o.deliveryText || '';
   document.getElementById('odLink').value = o.deliveryLink || '';
   document.getElementById('odFile').value = '';
+  ensureOrderCancellationReasonField();
+  const cancelReasonInput = document.getElementById('odCancelReason');
+  if (cancelReasonInput) cancelReasonInput.value = o.cancelReason || o.cancellationReason || '';
+  syncOrderCancellationReasonField();
   new bootstrap.Modal(document.getElementById('orderDeliveryModal')).show();
 }
 
@@ -579,15 +671,34 @@ document.getElementById('orderDeliveryForm').addEventListener('submit', function
   e.preventDefault();
   const orderId = document.getElementById('odOrderId').value;
   const newStatus = document.getElementById('odStatus').value;
+  const cancelReasonInput = document.getElementById('odCancelReason');
+  const cancelReason = cancelReasonInput ? cancelReasonInput.value.trim() : '';
+  if (newStatus === 'Cancelled' && !cancelReason) {
+    ensureOrderCancellationReasonField();
+    if (cancelReasonInput) { cancelReasonInput.disabled = false; cancelReasonInput.classList.add('is-invalid'); cancelReasonInput.focus(); }
+    showToast('অর্ডার বাতিলের কারণ লিখতে হবে।', 'error');
+    return;
+  }
   const text = document.getElementById('odText').value.trim();
   const link = document.getElementById('odLink').value.trim();
   const fileInput = document.getElementById('odFile');
 
-  const finalize = (fileData, fileName) => {
+  const finalize = async (fileData, fileName) => {
     const db = DB.load();
     const o = db.orders.find(x => x.id === orderId);
     if (!o) return;
     o.status = newStatus;
+    if (newStatus === 'Cancelled') {
+      o.cancelReason = cancelReason;
+      o.cancellationReason = cancelReason;
+      o.statusReason = cancelReason;
+      o.cancelledAt = new Date().toISOString();
+    } else {
+      delete o.cancelReason;
+      delete o.cancellationReason;
+      delete o.statusReason;
+      delete o.cancelledAt;
+    }
     o.deliveryText = text;
     o.deliveryLink = link;
     if (fileData) {
@@ -602,7 +713,11 @@ document.getElementById('orderDeliveryForm').addEventListener('submit', function
         DB.pushTransaction(db, cust.id, 'Refund', `এডমিন অর্ডার রিজেক্ট - টাকা ফেরত (${o.id})`, o.price, '+', 'Refunded', o.id);
       }
     }
-    DB.save(db);
+    const saved = await DB.save(db);
+    if (saved === false) {
+      showToast('অর্ডার ও বাতিলের কারণ সার্ভারে সংরক্ষণ করা যায়নি।', 'error');
+      return;
+    }
     bootstrap.Modal.getInstance(document.getElementById('orderDeliveryModal')).hide();
     refreshAdminPanel();
     showToast('অর্ডার ডেলিভারি ও স্ট্যাটাস আপডেট হয়েছে।', 'success');
@@ -669,7 +784,7 @@ function renderAdminServices(db) {
   }
 
   tbody.innerHTML = list.map(s => `
-    <tr>
+    <tr data-status="${escHtml(s.status)}">
       <td><img src="${s.image}" alt="" class="rounded-2" style="width:54px;height:38px;object-fit:cover;"></td>
       <td class="font-code small text-info">${escHtml(s.id)}</td>
       <td><strong>${escHtml(s.name)}</strong></td>
@@ -879,13 +994,16 @@ function renderAdminPayments(db) {
   }
 
   tbody.innerHTML = list.map(r => `
-    <tr>
+    <tr data-status="${escHtml(r.status)}">
       <td class="font-code small text-info">${escHtml(r.id)}<br><small class="text-secondary">${formatDateBD(r.createdAt)}</small></td>
       <td><span class="font-code small">${escHtml(r.customerId)}</span><br><strong>${escHtml(r.customerName)}</strong></td>
       <td class="small"><strong>${escHtml(r.method)}</strong><br>${escHtml(r.senderNumber)}</td>
       <td class="font-code small text-warning">${escHtml(r.trxId)}</td>
       <td class="font-digital fw-bold text-success">${formatBDT(r.amount)}</td>
-      <td>${getStatusBadge(r.status)}</td>
+      <td>
+        ${getStatusBadge(r.status)}
+        ${r.status === 'Rejected' && (r.cancelReason || r.rejectionReason || r.statusReason) ? `<div class="admin-reason-note mt-2"><i class="fas fa-info-circle me-1"></i><strong>বাতিলের কারণ:</strong> ${escHtml(r.cancelReason || r.rejectionReason || r.statusReason)}</div>` : ''}
+      </td>
       <td>
         ${r.status === 'Pending' ? `
           <button class="btn btn-sm btn-success me-1" onclick="handlePaymentRequest('${r.id}','Approved')"><i class="fas fa-check me-1"></i>অ্যাপ্রুভ</button>
@@ -898,13 +1016,47 @@ function renderAdminPayments(db) {
 
 function setAdmPayFilter(f) { admPayFilter = f; refreshAdminPanel(); }
 
-function handlePaymentRequest(reqId, decision) {
+async function handlePaymentRequest(reqId, decision) {
   const db = DB.load();
   const req = db.recharges.find(r => r.id === reqId);
   if (!req || req.status !== 'Pending') return;
-  req.status = decision;
 
-  if (decision === 'Approved') {
+  let rejectionReason = '';
+  if (decision === 'Rejected') {
+    const result = await Swal.fire({
+      icon: 'warning',
+      title: 'পেমেন্ট রিকোয়েস্ট বাতিলের কারণ',
+      text: `রিকোয়েস্ট ${req.id} বাতিলের কারণ কাস্টমার ড্যাশবোর্ডে দেখানো হবে।`,
+      input: 'textarea',
+      inputLabel: 'পেমেন্ট বাতিলের কারণ',
+      inputValue: req.cancelReason || req.rejectionReason || req.statusReason || '',
+      inputPlaceholder: 'যেমন: TrxID ভুল, পেমেন্ট পাওয়া যায়নি, পরিমাণে গরমিল...',
+      inputAttributes: { rows: 4, maxlength: 1000, 'aria-label': 'পেমেন্ট বাতিলের কারণ' },
+      inputValidator: value => String(value || '').trim() ? undefined : 'পেমেন্ট বাতিলের কারণ লিখতে হবে।',
+      showCancelButton: true,
+      confirmButtonText: 'কারণসহ বাতিল করুন',
+      cancelButtonText: 'ফিরে যান',
+      confirmButtonColor: '#e11d48',
+      cancelButtonColor: '#64748b',
+      reverseButtons: true,
+      allowOutsideClick: false
+    });
+    if (!result.isConfirmed) return;
+    rejectionReason = String(result.value || '').trim();
+  }
+
+  req.status = decision;
+  if (decision === 'Rejected') {
+    req.cancelReason = rejectionReason;
+    req.rejectionReason = rejectionReason;
+    req.statusReason = rejectionReason;
+    req.rejectedAt = new Date().toISOString();
+  } else {
+    delete req.cancelReason;
+    delete req.rejectionReason;
+    delete req.statusReason;
+    delete req.rejectedAt;
+
     const cust = db.customers.find(c => c.id === req.customerId);
     if (cust) {
       cust.balance = Number(cust.balance) + Number(req.amount);
@@ -920,9 +1072,16 @@ function handlePaymentRequest(reqId, decision) {
       );
     }
   }
-  DB.save(db);
+
+  const saved = await DB.save(db);
+  if (saved === false) {
+    showToast('পেমেন্ট স্ট্যাটাস ও কারণ সার্ভারে সংরক্ষণ করা যায়নি।', 'error');
+    return;
+  }
   refreshAdminPanel();
-  showToast(decision === 'Approved' ? 'রিচার্জ অনুমোদিত হয়েছে ও কাস্টমারের ব্যালেন্সে টাকা যোগ হয়েছে।' : 'রিচার্জ রিকোয়েস্ট রিজেক্ট করা হয়েছে।', 'success');
+  showToast(decision === 'Approved'
+    ? 'রিচার্জ অনুমোদিত হয়েছে ও কাস্টমারের ব্যালেন্সে টাকা যোগ হয়েছে।'
+    : 'পেমেন্ট বাতিল হয়েছে। কারণ কাস্টমার ড্যাশবোর্ডে দেখানো হবে।', 'success');
 }
 
 // ==========================================================================
@@ -937,7 +1096,7 @@ function renderAdminBlocklist(db) {
   }
 
   tbody.innerHTML = list.map(c => `
-    <tr>
+    <tr data-status="${escHtml(c.status)}">
       <td><span class="font-code small text-info">${escHtml(c.id)}</span><br><strong>${escHtml(c.name)}</strong></td>
       <td class="small">${escHtml(c.email)}<br><span class="font-code text-secondary">${escHtml(c.mobile)}</span></td>
       <td>${getStatusBadge(c.status)}</td>
@@ -977,20 +1136,109 @@ function populateSettingsForms(db) {
   document.getElementById('pmRocketPer').value = pm.rocketPersonal || '';
 
   const tWrap = document.getElementById('admTicketsWrap');
-  if (!db.tickets.length) {
-    tWrap.innerHTML = '<div class="small text-secondary text-center py-3">এখনও কোনো সাপোর্ট টিকেট আসেনি।</div>';
-  } else {
-    tWrap.innerHTML = db.tickets.map(t => `
-      <div class="p-2 rounded-3" style="background:var(--bg-input);border:1px solid var(--border-color);">
-        <div class="d-flex justify-content-between small">
-          <strong class="text-info">${escHtml(t.subject)}</strong>
-          <span class="badge bg-secondary">${escHtml(t.priority)}</span>
-        </div>
-        <div class="small text-secondary">${escHtml(t.customerName)} (${escHtml(t.customerEmail)})</div>
-        <div class="small mt-1">${escHtml(t.message)}</div>
-      </div>
-    `).join('');
+  if (tWrap) {
+    const tickets = Array.isArray(db.tickets) ? db.tickets : [];
+    if (!tickets.length) {
+      tWrap.innerHTML = '<div class="small text-secondary text-center py-3">এখনও কোনো সাপোর্ট টিকেট আসেনি।</div>';
+    } else {
+      tWrap.innerHTML = tickets.map(t => {
+        const customer = (db.customers || []).find(c =>
+          (t.customerId && c.id === t.customerId) ||
+          (t.customerEmail && String(c.email || '').toLowerCase() === String(t.customerEmail).toLowerCase())
+        );
+        const customerId = t.customerId || (customer && customer.id) || 'আইডি পাওয়া যায়নি';
+        const customerName = t.customerName || (customer && customer.name) || 'নাম পাওয়া যায়নি';
+        return `
+          <article class="admin-list-record p-3 rounded-3" data-status="${escHtml(t.status || t.priority || 'New')}" style="background:var(--bg-input);border:1px solid var(--border-color);">
+            <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap small">
+              <strong class="text-info">${escHtml(t.subject || 'বিষয় উল্লেখ নেই')}</strong>
+              <span class="badge bg-secondary">${escHtml(t.priority || 'Normal')}</span>
+            </div>
+            <div class="small mt-1"><span class="font-code text-info">${escHtml(customerId)}</span> · <strong>${escHtml(customerName)}</strong></div>
+            <div class="small text-secondary">${escHtml(t.customerEmail || (customer && customer.email) || '')}${t.createdAt ? ' · ' + escHtml(formatDateBD(t.createdAt)) : ''}</div>
+            <div class="small mt-2" style="white-space:pre-wrap;overflow-wrap:anywhere;">${escHtml(t.message || t.body || '')}</div>
+          </article>`;
+      }).join('');
+    }
   }
+
+  renderDetectedCustomerMessages(db);
+}
+
+// Display homepage/contact messages and customer token-related records already
+// present in the existing database object. This does not create/change API routes
+// or the server-side database schema.
+function renderDetectedCustomerMessages(db) {
+  const settingsForm = document.getElementById('audioSettingsForm');
+  if (!settingsForm) return;
+  let panel = document.getElementById('admDetectedMessagesPanel');
+  if (!panel) {
+    panel = document.createElement('section');
+    panel.id = 'admDetectedMessagesPanel';
+    panel.className = 'dev-card p-3 mt-3';
+    const anchor = document.getElementById('admTicketsWrap');
+    (anchor && anchor.parentElement ? anchor.parentElement : settingsForm.parentElement).appendChild(panel);
+  }
+
+  const keys = Object.keys(db || {}).filter(key =>
+    Array.isArray(db[key]) && /message|contact|inquir|token|ticket|query|lead/i.test(key) && key !== 'tickets'
+  );
+  if (!keys.length) {
+    panel.innerHTML = `
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <h6 class="fw-bold mb-0"><i class="fas fa-inbox text-info me-2"></i>হোমপেজ মেসেজ ও কাস্টমার টোকেন</h6>
+        <span class="badge bg-secondary">0 রেকর্ড</span>
+      </div>
+      <p class="small text-secondary mb-0">বর্তমান ডেটাবেসে আলাদা Home Page Message / Token collection পাওয়া যায়নি। এমন ডেটা অন্য কোনো collection-এ সংরক্ষিত হলে তার নাম/স্কিমা না জানা পর্যন্ত সেটি এখানে দেখানো সম্ভব নয়।</p>`;
+    return;
+  }
+
+  const rows = [];
+  keys.forEach(key => (db[key] || []).forEach((record, index) => {
+    const item = record && typeof record === 'object' ? record : { message: String(record) };
+    const customer = (db.customers || []).find(c =>
+      (item.customerId && c.id === item.customerId) ||
+      (item.customer_id && c.id === item.customer_id) ||
+      (item.userId && c.id === item.userId) ||
+      (item.user_id && c.id === item.user_id) ||
+      (item.clientId && c.id === item.clientId) ||
+      (item.client_id && c.id === item.client_id) ||
+      (item.email && String(c.email || '').toLowerCase() === String(item.email).toLowerCase()) ||
+      (item.customerEmail && String(c.email || '').toLowerCase() === String(item.customerEmail).toLowerCase()) ||
+      (item.customer_email && String(c.email || '').toLowerCase() === String(item.customer_email).toLowerCase()) ||
+      (item.mobile && String(c.mobile || '') === String(item.mobile))
+    );
+    const customerId = item.customerId || item.customer_id || item.userId || item.user_id || item.clientId || item.client_id || (customer && customer.id) || 'আইডি পাওয়া যায়নি';
+    const customerName = item.customerName || item.customer_name || item.userName || item.clientName || item.client_name || item.name || item.fullName || item.full_name || (customer && customer.name) || 'নাম পাওয়া যায়নি';
+    const message = item.message || item.body || item.text || item.content || item.description || item.subject || item.request || '';
+    const token = item.token || item.otp || item.tokenNumber || item.token_number || item.code || '';
+    const date = item.createdAt || item.created_at || item.createdOn || item.submittedAt || item.submitted_at || item.requestedAt || item.tokenTime || item.token_time || item.generatedAt || item.generated_at || item.date || item.time || item.timestamp || ''; 
+    const status = item.status || item.priority || 'New';
+    rows.push({
+      key, index, id: item.id || item.ticketId || item.tokenId || `${key}-${index + 1}`,
+      customerId, customerName, message, token, date, status,
+      type: /token/i.test(key) ? 'কাস্টমার টোকেন' : (/contact|home/i.test(key) ? 'হোমপেজ মেসেজ' : 'কাস্টমার মেসেজ')
+    });
+  }));
+
+  panel.innerHTML = `
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+      <div><h6 class="fw-bold mb-0"><i class="fas fa-inbox text-info me-2"></i>হোমপেজ মেসেজ ও কাস্টমার টোকেন</h6><small class="text-secondary">বিদ্যমান ডেটাবেস কালেকশন থেকে শনাক্ত করা রেকর্ড</small></div>
+      <span class="badge bg-info bg-opacity-10 text-info">${rows.length} রেকর্ড</span>
+    </div>
+    <div id="admDetectedMessagesList" class="d-flex flex-column gap-2">
+      ${rows.length ? rows.map(r => `
+        <article class="admin-list-record p-3 rounded-3" data-status="${escHtml(r.status)}" style="background:var(--bg-input);border:1px solid var(--border-color);">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span class="badge bg-info bg-opacity-10 text-info">${escHtml(r.type)} · ${escHtml(r.key)}</span>
+            <span class="badge bg-secondary">${escHtml(r.status)}</span>
+          </div>
+          <div class="small mt-2"><span class="font-code text-info">${escHtml(r.customerId)}</span> · <strong>${escHtml(r.customerName)}</strong></div>
+          <div class="small text-secondary">রেকর্ড: ${escHtml(r.id)} ${r.date ? ' · ' + escHtml(String(r.date)) : ''}</div>
+          ${r.token ? `<div class="small mt-1"><strong>টোকেন:</strong> <span class="font-code">${escHtml(r.token)}</span></div>` : ''}
+          ${r.message ? `<div class="small mt-1" style="white-space:pre-wrap;overflow-wrap:anywhere;">${escHtml(r.message)}</div>` : '<div class="small text-secondary mt-1">মেসেজের তথ্য নেই।</div>'}
+        </article>`).join('') : '<div class="text-secondary small py-2">কোনো মেসেজ বা টোকেন রেকর্ড নেই।</div>'}
+    </div>`;
 }
 
 document.getElementById('audioSettingsForm').addEventListener('submit', function (e) {
@@ -1050,7 +1298,7 @@ function renderAdminHomeProducts(db) {
   }
 
   tbody.innerHTML = list.map(p => `
-    <tr>
+    <tr data-status="${escHtml(p.category)}">
       <td><img src="${escHtml(p.image)}" alt="${escHtml(p.name)}" class="rounded-2" style="width:68px;height:42px;object-fit:cover;"></td>
       <td class="font-code small text-info">${escHtml(p.id)}</td>
       <td><strong>${escHtml(p.name)}</strong><br><small class="text-secondary">${escHtml((p.desc || '').slice(0, 60))}</small></td>
@@ -1173,8 +1421,210 @@ function updateAdminLiveBadge() {
   }
 }
 
+// ============================================================================
+// UNIVERSAL ADMIN LIST SEARCH, DIGITAL COUNTERS & 20-ROW PAGINATION
+// Presentation layer only: operates on already-rendered rows/cards.
+// ============================================================================
+(function installAdminListEnhancements() {
+  const PAGE_SIZE = 20;
+  const definitions = [
+    { id: 'admCustomersBody', label: 'কাস্টমার', type: 'table' },
+    { id: 'admOrdersBody', label: 'অর্ডার', type: 'table' },
+    { id: 'admServicesBody', label: 'সার্ভিস', type: 'table' },
+    { id: 'admHomeProductsBody', label: 'হোম প্রোডাক্ট', type: 'table' },
+    { id: 'admPaymentsBody', label: 'পেমেন্ট', type: 'table' },
+    { id: 'admBlocklistBody', label: 'ব্লক লিস্ট', type: 'table' },
+    { id: 'admTicketsWrap', label: 'সাপোর্ট মেসেজ', type: 'cards' },
+    { id: 'admDetectedMessagesList', label: 'হোমপেজ মেসেজ / টোকেন', type: 'cards' }
+  ];
+  const state = {};
+  const number = n => new Intl.NumberFormat('en-US').format(n);
+  const escape = value => String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+
+  const style = document.createElement('style');
+  style.textContent = `
+    .admin-list-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:12px 0;padding:12px;border:1px solid var(--border-color);border-radius:12px;background:var(--bg-surface)}
+    .admin-list-tools .admin-list-search{max-width:320px;min-width:180px}
+    .admin-list-counts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px}
+    .admin-list-count-btn{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid var(--border-color);border-radius:999px;background:var(--bg-surface);color:var(--text-secondary);font-size:.75rem;font-weight:700;cursor:pointer}
+    .admin-list-count-btn strong{font:800 .72rem var(--font-code,monospace);color:var(--accent-cyan)}
+    .admin-list-count-btn.active{background:linear-gradient(135deg,#087fb7,#08a6c7);border-color:transparent;color:#fff}
+    .admin-list-count-btn.active strong{color:#fff}
+    .admin-list-pager{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:12px 0;padding:11px 13px;border:1px solid var(--border-color);border-radius:12px;background:var(--bg-surface)}
+    .admin-list-pager .admin-pager-buttons{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+    .admin-list-page{min-width:34px;height:34px;padding:0 9px;border:1px solid var(--border-color);border-radius:8px;background:var(--bg-input);color:var(--text-secondary);font:800 .75rem var(--font-code,monospace)}
+    .admin-list-page.active{background:linear-gradient(135deg,#087fb7,#08a6c7);color:#fff;border-color:transparent}
+    .admin-list-page:disabled{opacity:.35;cursor:not-allowed}
+    .admin-list-meta{font-size:.78rem;color:var(--text-secondary)}
+    .admin-reason-note{padding:6px 8px;border-left:3px solid #f59e0b;border-radius:4px;background:rgba(245,158,11,.08);color:#eab308;font-size:.74rem;line-height:1.45;white-space:normal;overflow-wrap:anywhere}
+    @media(max-width:575px){.admin-list-tools .admin-list-search{max-width:none;width:100%}.admin-list-pager{justify-content:center}.admin-list-pager .admin-list-meta{width:100%;text-align:center}}
+  `;
+  document.head.appendChild(style);
+
+  function sourceItems(def) {
+    const source = document.getElementById(def.id);
+    if (!source) return [];
+    if (def.type === 'table') return Array.from(source.rows).filter(row => !row.querySelector('td[colspan]'));
+    return Array.from(source.children).filter(el => el.matches('.admin-list-record'));
+  }
+
+  function getFilterValue(item, def) {
+    return (item.getAttribute('data-status') || '').trim() || (def.type === 'table' ? '' : 'New');
+  }
+
+  function setup(def) {
+    const source = document.getElementById(def.id);
+    if (!source || source.dataset.adminListEnhanced === '1') return;
+    source.dataset.adminListEnhanced = '1';
+    const stateKey = def.id;
+    state[stateKey] = { page: 1, query: '', filter: 'All' };
+
+    let host;
+    if (def.type === 'table') {
+      const tableWrap = source.closest('.table-responsive') || source.closest('table')?.parentElement;
+      host = tableWrap ? tableWrap.parentElement : source.parentElement;
+    } else {
+      host = source.parentElement;
+    }
+    if (!host) return;
+
+    const toolbar = document.createElement('div');
+    toolbar.className = 'admin-list-tools';
+    toolbar.innerHTML = `
+      <div class="small text-secondary"><i class="fas fa-list-ol text-info me-1"></i><strong>${escape(def.label)}</strong> <span data-admin-total>0</span>টি রেকর্ড</div>
+      <input class="form-control form-control-sm admin-list-search" type="search" placeholder="${escape(def.label)} খুঁজুন..." aria-label="${escape(def.label)} সার্চ">
+    `;
+    const filters = document.createElement('div');
+    filters.className = 'admin-list-counts';
+    const pager = document.createElement('div');
+    pager.className = 'admin-list-pager';
+    pager.hidden = true;
+    if (def.type === 'table') {
+      const tableWrap = source.closest('.table-responsive') || source.closest('table')?.parentElement;
+      if (tableWrap) { host.insertBefore(toolbar, tableWrap); host.insertBefore(filters, tableWrap); tableWrap.insertAdjacentElement('afterend', pager); }
+      else { host.insertBefore(toolbar, source); host.insertBefore(filters, source); source.insertAdjacentElement('afterend', pager); }
+    } else {
+      host.insertBefore(toolbar, source);
+      host.insertBefore(filters, source);
+      source.insertAdjacentElement('afterend', pager);
+    }
+
+    toolbar.querySelector('input').addEventListener('input', event => {
+      state[stateKey].query = event.target.value.trim().toLocaleLowerCase();
+      state[stateKey].page = 1;
+      render(def);
+    });
+
+    filters.addEventListener('click', event => {
+      const button = event.target.closest('[data-admin-filter]');
+      if (!button) return;
+      state[stateKey].filter = button.dataset.adminFilter;
+      state[stateKey].page = 1;
+      render(def);
+    });
+    pager.addEventListener('click', event => {
+      const button = event.target.closest('button[data-page]');
+      if (!button || button.disabled) return;
+      state[stateKey].page = Number(button.dataset.page) || 1;
+      render(def);
+    });
+
+    source._adminListRefs = { toolbar, filters, pager };
+    render(def);
+    if (window.MutationObserver) {
+      const observer = new MutationObserver(() => {
+        state[stateKey].page = Math.min(state[stateKey].page, 1);
+        render(def);
+      });
+      observer.observe(source, { childList: true, subtree: def.type === 'cards' });
+    }
+  }
+
+  function render(def) {
+    const source = document.getElementById(def.id);
+    const refs = source && source._adminListRefs;
+    if (!source || !refs) return;
+    const key = def.id;
+    const st = state[key];
+    const items = sourceItems(def);
+    const query = st.query;
+    const filtered = items.filter(item => {
+      const status = getFilterValue(item, def);
+      const statusMatch = st.filter === 'All' || status === st.filter;
+      const searchMatch = !query || item.textContent.toLocaleLowerCase().includes(query);
+      return statusMatch && searchMatch;
+    });
+
+    const counts = new Map();
+    items.forEach(item => {
+      const value = getFilterValue(item, def) || 'Unspecified';
+      counts.set(value, (counts.get(value) || 0) + 1);
+    });
+    const countButtons = [`<button type="button" class="admin-list-count-btn ${st.filter === 'All' ? 'active' : ''}" data-admin-filter="All">সকল <strong>${number(items.length)}</strong></button>`];
+    Array.from(counts.entries()).sort((a,b) => a[0].localeCompare(b[0])).forEach(([label,count]) => {
+      countButtons.push(`<button type="button" class="admin-list-count-btn ${st.filter === label ? 'active' : ''}" data-admin-filter="${escape(label)}">${escape(label)} <strong>${number(count)}</strong></button>`);
+    });
+    refs.filters.innerHTML = countButtons.join('');
+    refs.toolbar.querySelector('[data-admin-total]').textContent = number(filtered.length);
+
+    const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
+    st.page = Math.max(1, Math.min(st.page, Math.max(1,totalPages)));
+    const start = (st.page - 1) * PAGE_SIZE;
+    const end = Math.min(start + PAGE_SIZE, filtered.length);
+    const visible = new Set(filtered.slice(start,end));
+    items.forEach(item => { item.hidden = !visible.has(item); });
+
+    if (totalPages <= 1) {
+      refs.pager.hidden = true;
+      refs.pager.innerHTML = '';
+      return;
+    }
+    const nums = [];
+    const addNum = (n) => nums.push(`<button type="button" class="admin-list-page ${n === st.page ? 'active' : ''}" data-page="${n}" ${n === st.page ? 'aria-current="page"' : ''}>${n}</button>`);
+    if (totalPages <= 7) for (let n=1;n<=totalPages;n++) addNum(n);
+    else if (st.page <= 3) { [1,2,3].forEach(addNum); nums.push('<span>…</span>'); [totalPages-1,totalPages].forEach(addNum); }
+    else if (st.page >= totalPages-2) { [1,2].forEach(addNum); nums.push('<span>…</span>'); [totalPages-2,totalPages-1,totalPages].forEach(addNum); }
+    else { addNum(1); nums.push('<span>…</span>'); [st.page-1,st.page,st.page+1].forEach(addNum); nums.push('<span>…</span>'); addNum(totalPages); }
+    refs.pager.hidden = false;
+    refs.pager.innerHTML = `
+      <div class="admin-list-meta">${number(start+1)}–${number(end)} / ${number(filtered.length)} · পৃষ্ঠা ${st.page} / ${totalPages} · প্রতি পেজে ${PAGE_SIZE}টি</div>
+      <div class="admin-pager-buttons">
+        <button type="button" class="admin-list-page" data-page="${st.page-1}" ${st.page===1?'disabled':''} aria-label="আগের পৃষ্ঠা">&lt;</button>
+        ${nums.join('')}
+        <button type="button" class="admin-list-page" data-page="${st.page+1}" ${st.page===totalPages?'disabled':''} aria-label="পরের পৃষ্ঠা">&gt;</button>
+      </div>`;
+  }
+
+  function init() {
+    definitions.forEach(setup);
+    document.addEventListener('click', event => {
+      if (!event.target.closest('.counter-filter-btn')) return;
+      definitions.forEach(def => {
+        const st = state[def.id];
+        if (st) { st.filter = 'All'; st.page = 1; }
+      });
+      setTimeout(() => definitions.forEach(render), 0);
+    }, true);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+  // Some dynamic panels are created only when settings are first rendered.
+  const retry = () => definitions.forEach(setup);
+  const originalRefresh = window.refreshAdminPanel;
+  if (typeof originalRefresh === 'function' && !originalRefresh._listEnhanceWrapped) {
+    const wrapped = function () {
+      const result = originalRefresh.apply(this, arguments);
+      setTimeout(retry, 0);
+      return result;
+    };
+    wrapped._listEnhanceWrapped = true;
+    window.refreshAdminPanel = wrapped;
+  }
+})();
+
 // Init + Live Server Sync (updates automatically across browsers)
 initAutoServiceId();
+ensureOrderCancellationReasonField();
 refreshAdminPanel();
 DB.syncFromServer().then(() => {
   initAutoServiceId();
