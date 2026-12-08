@@ -159,10 +159,13 @@
     // This also removes stale sessions if an administrator has rejected/blocked the account.
     const loginPageSync = DB.syncFromServer();
 
-    function getLoginRejectionReason(user) {
+    function getLoginRestrictionReason(user) {
       if (!user) return '';
       return String(
+        user.statusReason ||
         user.rejectionReason ||
+        user.blockReason ||
+        user.blockedReason ||
         user.rejectReason ||
         user.rejectedReason ||
         user.rejection_reason ||
@@ -171,17 +174,20 @@
       ).trim();
     }
 
-    function showRejectedAccountMessage(user, showMissingReasonNotice = true) {
-      const reason = getLoginRejectionReason(user);
+    function showRestrictedAccountMessage(user, showMissingReasonNotice = true) {
+      const isBlocked = user && user.status === 'Blocked';
+      const statusLabel = isBlocked ? 'ব্লক' : 'রিজেক্ট';
+      const reasonLabel = isBlocked ? 'ব্লক করার কারণ' : 'রিজেকশনের কারণ';
+      const reason = getLoginRestrictionReason(user);
       const reasonHtml = reason
-        ? `<div class="dosb-rejection-reason"><span class="dosb-rejection-reason-label"><i class="fas fa-info-circle me-1"></i>রিজেকশনের কারণ</span>${escHtml(reason)}</div>`
+        ? `<div class="dosb-rejection-reason"><span class="dosb-rejection-reason-label"><i class="fas fa-info-circle me-1"></i>${reasonLabel}</span>${escHtml(reason)}</div>`
         : (showMissingReasonNotice
-          ? '<div class="dosb-rejection-reason"><span class="dosb-rejection-reason-label"><i class="fas fa-info-circle me-1"></i>রিজেকশনের কারণ</span>এডমিন প্যানেলে এই আবেদনের জন্য কোনো কারণ সংরক্ষণ করা হয়নি। বিস্তারিত জানতে সাপোর্টে যোগাযোগ করুন।</div>'
+          ? `<div class="dosb-rejection-reason"><span class="dosb-rejection-reason-label"><i class="fas fa-info-circle me-1"></i>${reasonLabel}</span>এডমিন প্যানেলে এই অ্যাকাউন্টের জন্য কোনো কারণ সংরক্ষণ করা হয়নি। বিস্তারিত জানতে সাপোর্টে যোগাযোগ করুন।</div>`
           : '');
 
       return Swal.fire({
         icon: 'error',
-        title: 'আপনার আবেদনটি রিজেক্ট করা হয়েছে',
+        title: isBlocked ? 'আপনার অ্যাকাউন্ট ব্লক করা হয়েছে' : 'আপনার আবেদনটি রিজেক্ট করা হয়েছে',
         html: `${reasonHtml}<p class="small text-secondary mt-3 mb-0">এই অ্যাকাউন্ট দিয়ে লগইন করা যাবে না। প্রয়োজনে সাপোর্টে যোগাযোগ করুন।</p>`,
         confirmButtonText: 'বুঝেছি',
         confirmButtonColor: '#e11d48',
@@ -203,8 +209,8 @@
 
       // A customer whose status is no longer Verified must not keep a stale login session.
       DB.clearSession();
-      if (existing && existing.status === 'Rejected') {
-        showRejectedAccountMessage(existing);
+      if (existing && (existing.status === 'Rejected' || existing.status === 'Blocked')) {
+        showRestrictedAccountMessage(existing);
       }
     })();
 
@@ -243,20 +249,10 @@
         return;
       }
 
-      if (user.status === 'Blocked') {
-        Swal.fire({
-          icon: 'error',
-          title: 'অ্যাকাউন্ট ব্লক করা হয়েছে',
-          text: 'আপনার অ্যাকাউন্টটি ব্লক অবস্থায় রয়েছে। সহায়তার জন্য এডমিনের সাথে যোগাযোগ করুন।',
-          confirmButtonColor: '#f43f5e'
-        });
-        return;
-      }
-
-      if (user.status === 'Rejected') {
-        // Do not create a session for a rejected account. Show the reason saved by Admin.
+      if (user.status === 'Blocked' || user.status === 'Rejected') {
+        // Never create a session for blocked/rejected accounts. Show the reason saved by Admin.
         DB.clearSession();
-        await showRejectedAccountMessage(user);
+        await showRestrictedAccountMessage(user);
         return;
       }
 

@@ -191,11 +191,16 @@ function renderAdminCustomers(db) {
 
 function setAdmCustFilter(f) { admCustFilter = f; refreshAdminPanel(); }
 
-// Rejection reason is stored with the existing customer record (frontend only).
+// Customer restriction reason helpers (frontend only; uses existing customer records).
+const CUSTOMER_RESTRICTED_STATUSES = ['Rejected', 'Blocked'];
+
 function getCustomerRejectionReason(customer) {
   if (!customer) return '';
   return String(
+    customer.statusReason ||
     customer.rejectionReason ||
+    customer.blockReason ||
+    customer.blockedReason ||
     customer.rejectReason ||
     customer.rejectedReason ||
     customer.rejection_reason ||
@@ -204,29 +209,132 @@ function getCustomerRejectionReason(customer) {
   ).trim();
 }
 
-async function askCustomerRejectionReason(customerName, existingReason = '') {
+function isCustomerRestrictedStatus(status) {
+  return CUSTOMER_RESTRICTED_STATUSES.includes(status);
+}
+
+function clearCustomerRestrictionReason(customer) {
+  if (!customer) return;
+  [
+    'statusReason', 'rejectionReason', 'blockReason', 'blockedReason',
+    'rejectReason', 'rejectedReason', 'rejection_reason', 'reject_reason'
+  ].forEach(key => delete customer[key]);
+}
+
+function saveCustomerRestrictionReason(customer, reason, status) {
+  if (!customer) return;
+  const cleanReason = String(reason || '').trim();
+  // Keep rejectionReason for compatibility with the existing login page and
+  // statusReason as a neutral field shared by Blocked and Rejected accounts.
+  customer.rejectionReason = cleanReason;
+  customer.statusReason = cleanReason;
+  if (status === 'Blocked') customer.blockReason = cleanReason;
+  else delete customer.blockReason;
+  delete customer.blockedReason;
+  delete customer.rejectReason;
+  delete customer.rejectedReason;
+  delete customer.rejection_reason;
+  delete customer.reject_reason;
+}
+
+// The customer edit form lives inside a Bootstrap modal. Putting a SweetAlert
+// input on top of that modal can trigger Bootstrap's focus trap and make the
+// textarea appear disabled. Use a normal, enabled textarea inside the form.
+function ensureCustomerStatusReasonField() {
+  const statusSelect = document.getElementById('cmStatus');
+  const modalBody = document.querySelector('#customerModalForm .modal-body');
+  if (!statusSelect || !modalBody) return null;
+
+  let wrap = document.getElementById('cmStatusReasonWrap');
+  if (!wrap) {
+    wrap = document.createElement('div');
+    wrap.id = 'cmStatusReasonWrap';
+    wrap.className = 'col-12 d-none';
+    wrap.innerHTML = `
+      <label for="cmStatusReason" class="form-label fw-semibold" id="cmStatusReasonLabel">
+        <i class="fas fa-comment-alt text-warning me-1"></i>ব্লক / রিজেক্ট করার কারণ <span class="text-danger">*</span>
+      </label>
+      <textarea id="cmStatusReason" class="form-control" rows="4" maxlength="1000"
+        placeholder="কেন কাস্টমারকে ব্লক বা রিজেক্ট করছেন তা লিখুন..."
+        autocomplete="off" spellcheck="true"></textarea>
+      <small class="text-secondary d-block mt-1">এই কারণটি কাস্টমার লগইন করার সময় দেখতে পাবেন।</small>
+      <div class="invalid-feedback">ব্লক বা রিজেক্ট করার কারণ লিখতে হবে।</div>
+    `;
+    modalBody.appendChild(wrap);
+  }
+
+  if (!statusSelect.dataset.reasonFieldBound) {
+    statusSelect.addEventListener('change', syncCustomerStatusReasonField);
+    statusSelect.dataset.reasonFieldBound = '1';
+  }
+  syncCustomerStatusReasonField();
+  return wrap;
+}
+
+function syncCustomerStatusReasonField() {
+  const statusSelect = document.getElementById('cmStatus');
+  const wrap = document.getElementById('cmStatusReasonWrap');
+  const reasonInput = document.getElementById('cmStatusReason');
+  const label = document.getElementById('cmStatusReasonLabel');
+  if (!statusSelect || !wrap || !reasonInput) return;
+
+  const needsReason = isCustomerRestrictedStatus(statusSelect.value);
+  wrap.classList.toggle('d-none', !needsReason);
+  reasonInput.disabled = !needsReason;
+  reasonInput.required = needsReason;
+  reasonInput.readOnly = false;
+  reasonInput.classList.remove('is-invalid');
+
+  if (label) {
+    label.innerHTML = statusSelect.value === 'Blocked'
+      ? '<i class="fas fa-ban text-danger me-1"></i>ব্লক করার কারণ <span class="text-danger">*</span>'
+      : '<i class="fas fa-comment-alt text-warning me-1"></i>রিজেকশনের কারণ <span class="text-danger">*</span>';
+  }
+  reasonInput.placeholder = statusSelect.value === 'Blocked'
+    ? 'কেন কাস্টমারকে ব্লক করছেন তা লিখুন...'
+    : 'কেন কাস্টমারের আবেদন রিজেক্ট করছেন তা লিখুন...';
+}
+
+async function askCustomerStatusReason(customerName, existingReason = '', status = 'Rejected') {
+  const isBlocked = status === 'Blocked';
+  const title = isBlocked ? 'ব্লক করার কারণ লিখুন' : 'রিজেকশনের কারণ লিখুন';
+  const inputLabel = isBlocked ? 'ব্লক করার কারণ' : 'রিজেকশনের কারণ';
   const result = await Swal.fire({
     icon: 'warning',
-    title: 'রিজেকশনের কারণ লিখুন',
-    text: `${customerName || 'এই কাস্টমার'}-এর আবেদন বাতিল করার কারণ কাস্টমার লগইন করার সময় দেখবেন।`,
+    title,
+    text: `${customerName || 'এই কাস্টমার'}-এর ${isBlocked ? 'অ্যাকাউন্ট ব্লক' : 'আবেদন রিজেক্ট'} করার কারণ কাস্টমার লগইন করার সময় দেখবেন।`,
     input: 'textarea',
-    inputLabel: 'রিজেকশনের কারণ',
+    inputLabel,
     inputValue: existingReason,
-    inputPlaceholder: 'যে কারণে আবেদনটি বাতিল করছেন তা বিস্তারিত লিখুন...',
+    inputPlaceholder: `${inputLabel} বিস্তারিত লিখুন...`,
     inputAttributes: {
-      'aria-label': 'রিজেকশনের কারণ',
-      rows: 4
+      'aria-label': inputLabel,
+      rows: 4,
+      maxlength: 1000,
+      autocomplete: 'off'
     },
     inputValidator: value => {
-      if (!String(value || '').trim()) return 'রিজেকশনের কারণ লিখতে হবে।';
+      if (!String(value || '').trim()) return `${inputLabel} লিখতে হবে।`;
       return undefined;
     },
+    didOpen: () => {
+      const input = Swal.getInput();
+      if (input) {
+        input.disabled = false;
+        input.readOnly = false;
+        input.removeAttribute('disabled');
+        input.focus();
+      }
+    },
     showCancelButton: true,
-    confirmButtonText: '<i class="fas fa-times-circle me-1"></i> রিজেক্ট করুন',
+    confirmButtonText: isBlocked
+      ? '<i class="fas fa-ban me-1"></i> ব্লক করুন'
+      : '<i class="fas fa-times-circle me-1"></i> রিজেক্ট করুন',
     cancelButtonText: 'ফিরে যান',
     confirmButtonColor: '#e11d48',
     cancelButtonColor: '#64748b',
-    reverseButtons: true
+    reverseButtons: true,
+    allowOutsideClick: false
   });
 
   return result.isConfirmed ? String(result.value || '').trim() : null;
@@ -237,34 +345,25 @@ async function quickUpdateCustStatus(id, status) {
   const c = db.customers.find(x => x.id === id);
   if (!c) return;
 
-  if (status === 'Rejected') {
-    const reason = await askCustomerRejectionReason(c.name, getCustomerRejectionReason(c));
+  if (isCustomerRestrictedStatus(status)) {
+    const reason = await askCustomerStatusReason(c.name, getCustomerRejectionReason(c), status);
     if (reason === null) {
       refreshAdminPanel();
       return;
     }
-    c.rejectionReason = reason;
-    delete c.rejectReason;
-    delete c.rejectedReason;
-    delete c.rejection_reason;
-    delete c.reject_reason;
+    saveCustomerRestrictionReason(c, reason, status);
   } else {
-    // Remove an outdated rejection reason when the account is restored or moved to another status.
-    delete c.rejectionReason;
-    delete c.rejectReason;
-    delete c.rejectedReason;
-    delete c.rejection_reason;
-    delete c.reject_reason;
+    clearCustomerRestrictionReason(c);
   }
 
   c.status = status;
   const saved = await DB.save(db);
   if (saved === false) {
-    showToast('স্ট্যাটাস/রিজেকশনের কারণ সার্ভারে সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।', 'error');
+    showToast('স্ট্যাটাস/কারণ সার্ভারে সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।', 'error');
     return;
   }
   refreshAdminPanel();
-  showToast(`${c.name} এর স্ট্যাটাস "${status}" আপডেট হয়েছে।`, 'success');
+  showToast(`${c.name} এর স্ট্যাটাস আপডেট হয়েছে।`, 'success');
 }
 
 function openCustomerModal(id = '') {
@@ -279,6 +378,10 @@ function openCustomerModal(id = '') {
   document.getElementById('cmBalance').value = c ? c.balance : 0;
   document.getElementById('cmPassword').value = c ? c.password : '';
   document.getElementById('cmStatus').value = c ? c.status : 'Verified';
+  ensureCustomerStatusReasonField();
+  const reasonInput = document.getElementById('cmStatusReason');
+  if (reasonInput) reasonInput.value = c ? getCustomerRejectionReason(c) : '';
+  syncCustomerStatusReasonField();
   new bootstrap.Modal(document.getElementById('customerEditModal')).show();
 }
 
@@ -293,26 +396,27 @@ document.getElementById('customerModalForm').addEventListener('submit', async fu
   const balance = Number(document.getElementById('cmBalance').value) || 0;
   const password = document.getElementById('cmPassword').value.trim();
   const status = document.getElementById('cmStatus').value;
+  const reasonInput = document.getElementById('cmStatusReason');
+  const statusReason = reasonInput ? reasonInput.value.trim() : '';
+
+  if (isCustomerRestrictedStatus(status) && !statusReason) {
+    ensureCustomerStatusReasonField();
+    syncCustomerStatusReasonField();
+    if (reasonInput) {
+      reasonInput.disabled = false;
+      reasonInput.classList.add('is-invalid');
+      reasonInput.focus();
+    }
+    showToast(status === 'Blocked' ? 'ব্লক করার কারণ লিখুন।' : 'রিজেকশনের কারণ লিখুন।', 'error');
+    return;
+  }
 
   if (id) {
     const c = db.customers.find(x => x.id === id);
     if (!c) return;
 
-    if (status === 'Rejected') {
-      const reason = await askCustomerRejectionReason(name, getCustomerRejectionReason(c));
-      if (reason === null) return;
-      c.rejectionReason = reason;
-      delete c.rejectReason;
-      delete c.rejectedReason;
-      delete c.rejection_reason;
-      delete c.reject_reason;
-    } else {
-      delete c.rejectionReason;
-      delete c.rejectReason;
-      delete c.rejectedReason;
-      delete c.rejection_reason;
-      delete c.reject_reason;
-    }
+    if (isCustomerRestrictedStatus(status)) saveCustomerRestrictionReason(c, statusReason, status);
+    else clearCustomerRestrictionReason(c);
 
     c.name = name;
     c.mobile = mobile;
@@ -335,11 +439,7 @@ document.getElementById('customerModalForm').addEventListener('submit', async fu
       createdAt: new Date().toISOString()
     };
 
-    if (status === 'Rejected') {
-      const reason = await askCustomerRejectionReason(name, '');
-      if (reason === null) return;
-      newCustomer.rejectionReason = reason;
-    }
+    if (isCustomerRestrictedStatus(status)) saveCustomerRestrictionReason(newCustomer, statusReason, status);
     db.customers.unshift(newCustomer);
   }
 
@@ -352,6 +452,9 @@ document.getElementById('customerModalForm').addEventListener('submit', async fu
   refreshAdminPanel();
   showToast('কাস্টমার তথ্য সংরক্ষিত হয়েছে।', 'success');
 });
+
+// Ensure the reason field exists even before the first customer modal is opened.
+ensureCustomerStatusReasonField();
 
 function deleteCustomer(id) {
   Swal.fire({
