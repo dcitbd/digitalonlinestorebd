@@ -8,6 +8,34 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
   <link href="assets/css/style.css" rel="stylesheet">
+  <style>
+    .dosb-rejected-popup {
+      border: 1px solid rgba(244, 63, 94, .34) !important;
+      border-radius: 20px !important;
+      box-shadow: 0 18px 60px rgba(0, 0, 0, .28) !important;
+    }
+    .dosb-rejection-reason {
+      margin-top: 14px;
+      padding: 14px 16px;
+      border: 1px solid rgba(244, 63, 94, .28);
+      border-left: 4px solid #f43f5e;
+      border-radius: 12px;
+      background: rgba(244, 63, 94, .08);
+      color: inherit;
+      text-align: left;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      line-height: 1.65;
+    }
+    .dosb-rejection-reason-label {
+      display: block;
+      margin-bottom: 6px;
+      color: #f43f5e;
+      font-size: .72rem;
+      font-weight: 800;
+      letter-spacing: .08em;
+    }
+  </style>
 </head>
 <body class="auth-page-body">
   <!-- Preloader -->
@@ -127,11 +155,58 @@
     enableRightClickProtection();
     initCodingCanvas('coding-bg-canvas');
 
-    // Redirect if already logged in as verified customer
-    const existing = DB.getCurrentCustomer();
-    if (existing && existing.status === 'Verified') {
-      window.location.href = 'dashboard.html';
+    // Always refresh the shared customer record before honoring an existing session.
+    // This also removes stale sessions if an administrator has rejected/blocked the account.
+    const loginPageSync = DB.syncFromServer();
+
+    function getLoginRejectionReason(user) {
+      if (!user) return '';
+      return String(
+        user.rejectionReason ||
+        user.rejectReason ||
+        user.rejectedReason ||
+        user.rejection_reason ||
+        user.reject_reason ||
+        ''
+      ).trim();
     }
+
+    function showRejectedAccountMessage(user, showMissingReasonNotice = true) {
+      const reason = getLoginRejectionReason(user);
+      const reasonHtml = reason
+        ? `<div class="dosb-rejection-reason"><span class="dosb-rejection-reason-label"><i class="fas fa-info-circle me-1"></i>রিজেকশনের কারণ</span>${escHtml(reason)}</div>`
+        : (showMissingReasonNotice
+          ? '<div class="dosb-rejection-reason"><span class="dosb-rejection-reason-label"><i class="fas fa-info-circle me-1"></i>রিজেকশনের কারণ</span>এডমিন প্যানেলে এই আবেদনের জন্য কোনো কারণ সংরক্ষণ করা হয়নি। বিস্তারিত জানতে সাপোর্টে যোগাযোগ করুন।</div>'
+          : '');
+
+      return Swal.fire({
+        icon: 'error',
+        title: 'আপনার আবেদনটি রিজেক্ট করা হয়েছে',
+        html: `${reasonHtml}<p class="small text-secondary mt-3 mb-0">এই অ্যাকাউন্ট দিয়ে লগইন করা যাবে না। প্রয়োজনে সাপোর্টে যোগাযোগ করুন।</p>`,
+        confirmButtonText: 'বুঝেছি',
+        confirmButtonColor: '#e11d48',
+        customClass: { popup: 'dosb-rejected-popup' },
+        allowOutsideClick: true
+      });
+    }
+
+    (async function verifyExistingCustomerSession() {
+      await loginPageSync;
+      const session = DB.getSession();
+      if (!session || session.role !== 'customer') return;
+
+      const existing = DB.getCurrentCustomer();
+      if (existing && existing.status === 'Verified') {
+        window.location.href = 'dashboard.html';
+        return;
+      }
+
+      // A customer whose status is no longer Verified must not keep a stale login session.
+      DB.clearSession();
+      if (existing && existing.status === 'Rejected') {
+        showRejectedAccountMessage(existing);
+      }
+    })();
 
     function togglePassVisibility(id, btn) {
       const el = document.getElementById(id);
@@ -140,7 +215,6 @@
       btn.innerHTML = isPass ? '<i class="fas fa-eye-slash"></i>' : '<i class="fas fa-eye"></i>';
     }
 
-    DB.syncFromServer();
     document.getElementById('customerLoginForm').addEventListener('submit', async function (e) {
       e.preventDefault();
       const email = document.getElementById('loginEmail').value.trim().toLowerCase();
@@ -180,12 +254,9 @@
       }
 
       if (user.status === 'Rejected') {
-        Swal.fire({
-          icon: 'error',
-          title: 'আবেদন বাতিল করা হয়েছে',
-          text: 'আপনার রেজিস্ট্রেশন এডমিন কর্তৃক রিজেক্ট করা হয়েছে।',
-          confirmButtonColor: '#f43f5e'
-        });
+        // Do not create a session for a rejected account. Show the reason saved by Admin.
+        DB.clearSession();
+        await showRejectedAccountMessage(user);
         return;
       }
 
