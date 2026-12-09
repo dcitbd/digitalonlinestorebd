@@ -86,15 +86,30 @@ function refreshAdminPanel() {
   document.getElementById('admStatSrvActive').textContent = db.services.filter(s => s.status === 'Active').length;
   document.getElementById('admStatPayPending').textContent = pendingPay;
 
-  renderAdminCharts(db);
-  renderAdminCustomers(db);
-  renderAdminOrders(db);
-  renderAdminServices(db);
-  renderAdminHomeProducts(db);
-  renderAdminPayments(db);
-  renderAdminBlocklist(db);
-  renderAdminMessages(db);
-  populateSettingsForms(db);
+  // Isolate each section: one malformed legacy record must not prevent the
+  // other Admin lists (especially inbox, homepage products and payments) from rendering.
+  const renderSafely = (label, renderer) => {
+    try { renderer(db); }
+    catch (error) {
+      console.error(`[DOSB] ${label} render failed:`, error);
+      const targets = {
+        'হোম প্রোডাক্ট': 'admHomeProductsBody',
+        'পেমেন্ট রিকোয়েস্ট': 'admPaymentsBody',
+        'মেসেজ ইনবক্স': 'admMessagesBody'
+      };
+      const target = document.getElementById(targets[label] || '');
+      if (target) target.innerHTML = `<tr><td colspan="7" class="text-center text-danger py-3">${label} লোড করা যায়নি। কনসোল/ডেটা পরীক্ষা করুন।</td></tr>`;
+    }
+  };
+  renderSafely('চার্ট', renderAdminCharts);
+  renderSafely('কাস্টমার', renderAdminCustomers);
+  renderSafely('অর্ডার', renderAdminOrders);
+  renderSafely('সার্ভিস', renderAdminServices);
+  renderSafely('হোম প্রোডাক্ট', renderAdminHomeProducts);
+  renderSafely('পেমেন্ট রিকোয়েস্ট', renderAdminPayments);
+  renderSafely('ব্লকলিস্ট', renderAdminBlocklist);
+  renderSafely('মেসেজ ইনবক্স', renderAdminMessages);
+  renderSafely('সেটিংস', populateSettingsForms);
 }
 
 // Admin Charts
@@ -984,18 +999,21 @@ function deleteService(id) {
 // 5. PAYMENT REQUESTS
 // ==========================================================================
 function renderAdminPayments(db) {
+  const filtersEl = document.getElementById('admPayFilters');
+  const tbody = document.getElementById('admPaymentsBody');
+  if (!filtersEl || !tbody) return;
+  const recharges = Array.isArray(db.recharges) ? db.recharges.filter(r => r && typeof r === 'object') : [];
   const filters = ['All', 'Pending', 'Approved', 'Rejected'];
   const labels = { All: 'সকল', Pending: 'পেন্ডিং', Approved: 'অ্যাপ্রুভড', Rejected: 'রিজেক্টেড' };
 
-  document.getElementById('admPayFilters').innerHTML = filters.map(f => {
-    const cnt = f === 'All' ? db.recharges.length : db.recharges.filter(r => r.status === f).length;
+  filtersEl.innerHTML = filters.map(f => {
+    const cnt = f === 'All' ? recharges.length : recharges.filter(r => String(r.status || '').toLowerCase() === f.toLowerCase()).length;
     return `<button class="counter-filter-btn ${admPayFilter === f ? 'active' : ''}" onclick="setAdmPayFilter('${f}')">
       <span>${labels[f]}</span><span class="counter-badge-num">${cnt}</span>
     </button>`;
   }).join('');
 
-  const list = admPayFilter === 'All' ? db.recharges : db.recharges.filter(r => r.status === admPayFilter);
-  const tbody = document.getElementById('admPaymentsBody');
+  const list = admPayFilter === 'All' ? recharges : recharges.filter(r => String(r.status || '').toLowerCase() === admPayFilter.toLowerCase());
   if (!list.length) {
     tbody.innerHTML = '<tr><td colspan="7" class="text-center text-secondary py-4">কোনো পেমেন্ট রিকোয়েস্ট নেই।</td></tr>';
     return;
@@ -1003,11 +1021,11 @@ function renderAdminPayments(db) {
 
   tbody.innerHTML = list.map(r => `
     <tr data-status="${escHtml(r.status)}">
-      <td class="font-code small text-info">${escHtml(r.id)}<br><small class="text-secondary">${formatDateBD(r.createdAt)}</small></td>
-      <td><span class="font-code small">${escHtml(r.customerId)}</span><br><strong>${escHtml(r.customerName)}</strong></td>
-      <td class="small"><strong>${escHtml(r.method)}</strong><br>${escHtml(r.senderNumber)}</td>
-      <td class="font-code small text-warning">${escHtml(r.trxId)}</td>
-      <td class="font-digital fw-bold text-success">${formatBDT(r.amount)}</td>
+      <td class="font-code small text-info">${escHtml(r.id || '-')}<br><small class="text-secondary">${r.createdAt ? formatDateBD(r.createdAt) : '-'}</small></td>
+      <td><span class="font-code small">${escHtml(r.customerId || '-')}</span><br><strong>${escHtml(r.customerName || 'কাস্টমার')}</strong></td>
+      <td class="small"><strong>${escHtml(r.method || '-')}</strong><br>${escHtml(r.senderNumber || '-')}</td>
+      <td class="font-code small text-warning">${escHtml(r.trxId || '-')}</td>
+      <td class="font-digital fw-bold text-success">${formatBDT(Number(r.amount) || 0)}</td>
       <td>
         ${getStatusBadge(r.status)}
         ${r.status === 'Rejected' && (r.cancelReason || r.rejectionReason || r.statusReason) ? `<div class="admin-reason-note mt-2"><i class="fas fa-info-circle me-1"></i><strong>বাতিলের কারণ:</strong> ${escHtml(r.cancelReason || r.rejectionReason || r.statusReason)}</div>` : ''}
@@ -1156,7 +1174,7 @@ function renderAdminMessages(db) {
   const pager = document.getElementById('admMessagesPagination');
   if (!filtersEl || !tbody || !pager) return;
 
-  const tickets = Array.isArray(db.tickets) ? db.tickets : [];
+  const tickets = Array.isArray(db.tickets) ? db.tickets.filter(ticket => ticket && typeof ticket === 'object') : [];
   const filterDefs = [
     { key: 'All', label: 'সকল মেসেজ' },
     { key: 'home-contact', label: 'হোমপেজ Contact' },
@@ -1428,20 +1446,22 @@ function populateSettingsForms(db) {
 }
 
 function renderAdminHomeProducts(db) {
-  const cats = ['All', ...new Set(db.homeProducts.map(p => p.category))];
   const filterEl = document.getElementById('admHomeProdFilters');
-  if (!filterEl) return;
+  const tbody = document.getElementById('admHomeProductsBody');
+  if (!filterEl || !tbody) return;
+  const products = Array.isArray(db.homeProducts) ? db.homeProducts.filter(p => p && typeof p === 'object') : [];
+  const cats = ['All', ...new Set(products.map(p => p.category || 'অন্যান্য'))];
 
   filterEl.innerHTML = cats.map(c => {
-    const cnt = c === 'All' ? db.homeProducts.length : db.homeProducts.filter(p => p.category === c).length;
+    const cnt = c === 'All' ? products.length : products.filter(p => (p.category || 'অন্যান্য') === c).length;
     const lbl = c === 'All' ? 'সকল ক্যাটাগরি' : c;
     return `<button class="counter-filter-btn ${admHomeProdFilter === c ? 'active' : ''}" onclick="setAdmHomeProdFilter('${escHtml(c)}')">
       <span>${escHtml(lbl)}</span><span class="counter-badge-num">${cnt}</span>
     </button>`;
   }).join('');
 
-  const list = admHomeProdFilter === 'All' ? db.homeProducts : db.homeProducts.filter(p => p.category === admHomeProdFilter);
-  const tbody = document.getElementById('admHomeProductsBody');
+  if (admHomeProdFilter !== 'All' && !cats.includes(admHomeProdFilter)) admHomeProdFilter = 'All';
+  const list = admHomeProdFilter === 'All' ? products : products.filter(p => (p.category || 'অন্যান্য') === admHomeProdFilter);
   if (!list.length) {
     tbody.innerHTML = '<tr><td colspan="7" class="text-center text-secondary py-4">কোনো হোম প্রোডাক্ট নেই।</td></tr>';
     return;
@@ -1449,15 +1469,15 @@ function renderAdminHomeProducts(db) {
 
   tbody.innerHTML = list.map(p => `
     <tr data-status="${escHtml(p.category)}">
-      <td><img src="${escHtml(p.image)}" alt="${escHtml(p.name)}" class="rounded-2" style="width:68px;height:42px;object-fit:cover;"></td>
-      <td class="font-code small text-info">${escHtml(p.id)}</td>
-      <td><strong>${escHtml(p.name)}</strong><br><small class="text-secondary">${escHtml((p.desc || '').slice(0, 60))}</small></td>
-      <td><span class="badge bg-info bg-opacity-10 text-info">${escHtml(p.category)}</span></td>
-      <td class="font-digital fw-bold text-success">${formatBDT(p.price)}</td>
+      <td><img src="${escHtml(p.image || 'assets/img/products/prod1.jpg')}" alt="${escHtml(p.name || 'প্রোডাক্ট')}" class="rounded-2" style="width:68px;height:42px;object-fit:cover;"></td>
+      <td class="font-code small text-info">${escHtml(p.id || '-')}</td>
+      <td><strong>${escHtml(p.name || 'নামবিহীন প্রোডাক্ট')}</strong><br><small class="text-secondary">${escHtml((p.desc || p.description || '').slice(0, 60))}</small></td>
+      <td><span class="badge bg-info bg-opacity-10 text-info">${escHtml(p.category || 'অন্যান্য')}</span></td>
+      <td class="font-digital fw-bold text-success">${formatBDT(Number(p.price) || 0)}</td>
       <td><span class="badge bg-warning text-dark">${escHtml(p.badge || 'নতুন')}</span></td>
       <td>
-        <button class="btn btn-sm btn-outline-info me-1" onclick="openHomeProductModal('${p.id}')" title="এডিট"><i class="fas fa-edit"></i></button>
-        <button class="btn btn-sm btn-outline-danger" onclick="deleteHomeProduct('${p.id}')" title="ডিলিট"><i class="fas fa-trash"></i></button>
+        <button class="btn btn-sm btn-outline-info me-1" onclick="openHomeProductModal('${escHtml(p.id || '')}')" title="এডিট"><i class="fas fa-edit"></i></button>
+        <button class="btn btn-sm btn-outline-danger" onclick="deleteHomeProduct('${escHtml(p.id || '')}')" title="ডিলিট"><i class="fas fa-trash"></i></button>
       </td>
     </tr>
   `).join('');

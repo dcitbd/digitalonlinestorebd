@@ -397,12 +397,86 @@ const DB = {
     const defaults = getInitialDatabase();
     const normalized = Object.assign({}, defaults, source);
 
-    [
-      'admins', 'customers', 'services', 'homeProducts', 'orders',
-      'recharges', 'transactions', 'notifications', 'tickets'
-    ].forEach(key => {
-      if (!Array.isArray(source[key])) normalized[key] = [];
+    // Read both current and legacy collection names. Some deployed/local
+    // snapshots were created before the canonical names were standardized;
+    // choosing an empty canonical array over a populated legacy array made
+    // Admin lists appear blank even though the records were still present.
+    const collectionAliases = {
+      admins: [],
+      customers: [],
+      services: [],
+      homeProducts: ['home_products', 'homepageProducts', 'homepage_products', 'products'],
+      orders: [],
+      recharges: ['paymentRequests', 'payment_requests', 'rechargeRequests', 'payments'],
+      transactions: [],
+      notifications: [],
+      tickets: ['messages', 'contactMessages', 'contact_messages', 'supportTickets', 'support_tickets']
+    };
+
+    Object.entries(collectionAliases).forEach(([key, aliases]) => {
+      const candidates = [source[key], ...aliases.map(alias => source[alias])]
+        .filter(Array.isArray);
+      const primary = Array.isArray(source[key]) ? source[key] : [];
+      const legacy = candidates.filter(arr => arr !== primary && arr.length);
+      let combined = primary.length ? primary.slice() : (legacy[0] ? legacy[0].slice() : []);
+      // Merge non-empty legacy arrays without duplicating records already in
+      // the canonical collection. Preserve records that have no stable ID.
+      const seen = new Set(combined.map((item, index) => {
+        if (item && item.id != null) return key + ':' + String(item.id);
+        return key + ':raw:' + JSON.stringify(item) + ':' + index;
+      }));
+      legacy.forEach(arr => arr.forEach(item => {
+        const identity = item && item.id != null
+          ? key + ':' + String(item.id)
+          : key + ':raw:' + JSON.stringify(item);
+        if (!seen.has(identity)) {
+          combined.push(item);
+          seen.add(identity);
+        }
+      }));
+      normalized[key] = combined.filter(item => item && typeof item === 'object' && !Array.isArray(item));
     });
+
+    // Normalize common legacy field names while retaining every original
+    // property. These are client-side aliases only; the API/KV schema is not
+    // changed and all original fields remain available.
+    normalized.homeProducts = normalized.homeProducts.map(item => ({
+      ...item,
+      id: item.id ?? item.productId ?? item.product_id ?? '',
+      name: item.name ?? item.title ?? item.productName ?? item.product_name ?? 'নামবিহীন প্রোডাক্ট',
+      category: item.category ?? item.productCategory ?? item.product_category ?? 'অন্যান্য',
+      price: item.price ?? item.amount ?? item.salePrice ?? item.sale_price ?? 0,
+      image: item.image ?? item.imageUrl ?? item.image_url ?? ''
+    }));
+
+    normalized.recharges = normalized.recharges.map(item => {
+      const rawStatus = item.status ?? item.paymentStatus ?? item.payment_status ?? 'Pending';
+      const statusMap = { pending: 'Pending', approved: 'Approved', rejected: 'Rejected', cancelled: 'Rejected' };
+      return {
+        ...item,
+        id: item.id ?? item.requestId ?? item.request_id ?? item.paymentId ?? item.payment_id ?? '',
+        customerId: item.customerId ?? item.customer_id ?? '',
+        customerName: item.customerName ?? item.customer_name ?? item.name ?? 'কাস্টমার',
+        method: item.method ?? item.paymentMethod ?? item.payment_method ?? item.gateway ?? 'অন্যান্য',
+        senderNumber: item.senderNumber ?? item.sender_number ?? item.phone ?? item.mobile ?? '',
+        trxId: item.trxId ?? item.trxID ?? item.transactionId ?? item.transaction_id ?? item.reference ?? '',
+        amount: item.amount ?? item.total ?? item.value ?? 0,
+        status: statusMap[String(rawStatus).toLowerCase()] || rawStatus,
+        createdAt: item.createdAt ?? item.created_at ?? item.date ?? item.requestedAt ?? ''
+      };
+    });
+
+    normalized.tickets = normalized.tickets.map(item => ({
+      ...item,
+      id: item.id ?? item.ticketId ?? item.ticket_id ?? item.messageId ?? item.message_id ?? '',
+      customerId: item.customerId ?? item.customer_id ?? '',
+      customerName: item.customerName ?? item.customer_name ?? item.name ?? item.contactName ?? '',
+      customerEmail: item.customerEmail ?? item.customer_email ?? item.email ?? '',
+      subject: item.subject ?? item.title ?? 'মেসেজ',
+      message: item.message ?? item.body ?? item.content ?? item.text ?? '',
+      source: item.source ?? (item.form === 'contact' || item.type === 'contact' ? 'home-contact' : 'customer-support'),
+      createdAt: item.createdAt ?? item.created_at ?? item.date ?? ''
+    }));
 
     const sourceSettings = source.settings && typeof source.settings === 'object'
       ? source.settings : {};

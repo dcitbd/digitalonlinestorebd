@@ -1,0 +1,34 @@
+Digital Online Store BD — Admin List Recheck
+তারিখ: 09-12-2026
+
+সমস্যার ক্ষেত্র:
+- Admin > মেসেজ ইনবক্স
+- Admin > হোম পেজ প্রোডাক্ট
+- Admin > পেমেন্ট / রিচার্জ রিকোয়েস্ট
+
+এই সংশোধনে যা করা হয়েছে:
+1. DB.normalize() এখন canonical collection ফাঁকা/অনুপস্থিত থাকলে পরিচিত legacy collection names থেকেও records পুনরুদ্ধার করে:
+   - homeProducts: home_products, homepageProducts, homepage_products, products
+   - recharges: paymentRequests, payment_requests, rechargeRequests, payments
+   - tickets: messages, contactMessages, contact_messages, supportTickets, support_tickets
+2. canonical ও legacy arrays একসাথে থাকলে ID অনুযায়ী duplicate record বাদ দিয়ে records merge করা হয়।
+3. পুরোনো field aliases থেকে Home Product, Payment Request এবং Message-এর render-যোগ্য field normalize করা হয়; মূল fields মুছে ফেলা হয় না।
+4. null / malformed row filter করা হয়, যাতে একটি খারাপ record পুরো table render বন্ধ না করে।
+5. Admin-এর প্রতিটি section আলাদাভাবে render করা হয়; একটি section error করলে অন্য section-এর list আর থেমে যায় না।
+6. Home Product, Payment Request এবং Message renderer-এ missing optional fields-এর safe fallback যোগ করা হয়েছে।
+
+যাচাই:
+- node --check assets/js/db.js: PASS
+- node --check assets/js/admin.js: PASS
+- DB.normalize legacy aliases test: PASS
+- canonical records preservation test: PASS
+- null rows + alias merge test: PASS
+- ZIP integrity: PASS
+
+সীমাবদ্ধতা:
+এই কাজের সময় Production Cloudflare KV database-এ প্রবেশাধিকার/লাইভ credentials ছিল না। তাই প্রকৃত production records-এর key names ও row values সরাসরি যাচাই করা হয়নি এবং live dashboard test করা হয়নি। Alias recovery সম্ভাব্য পুরোনো naming variations সমর্থন করে; production-এ অন্য কোনো key name থাকলে সেটি জানতে live DB-এর redacted sample প্রয়োজন হবে।
+
+Backend files intentionally unchanged:
+- worker.js
+- functions/api/db.js
+- wrangler.jsonc
