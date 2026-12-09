@@ -389,6 +389,40 @@ const DB = {
   _saveQueue: Promise.resolve(),
   storageMode: 'connecting',
 
+  // Older saved databases may contain only part of the current client-side
+  // schema. Fill missing collections/settings without replacing any existing
+  // customer, order, service, payment, or message records with demo data.
+  normalize(data) {
+    const source = data && typeof data === 'object' ? data : {};
+    const defaults = getInitialDatabase();
+    const normalized = Object.assign({}, defaults, source);
+
+    [
+      'admins', 'customers', 'services', 'homeProducts', 'orders',
+      'recharges', 'transactions', 'notifications', 'tickets'
+    ].forEach(key => {
+      if (!Array.isArray(source[key])) normalized[key] = [];
+    });
+
+    const sourceSettings = source.settings && typeof source.settings === 'object'
+      ? source.settings : {};
+    normalized.settings = Object.assign({}, defaults.settings, sourceSettings);
+    normalized.settings.paymentMethods = Object.assign(
+      {}, defaults.settings.paymentMethods,
+      sourceSettings.paymentMethods && typeof sourceSettings.paymentMethods === 'object'
+        ? sourceSettings.paymentMethods : {}
+    );
+    normalized.settings.audio = Object.assign(
+      {}, defaults.settings.audio,
+      sourceSettings.audio && typeof sourceSettings.audio === 'object'
+        ? sourceSettings.audio : {}
+    );
+    if (!normalized.resetCodes || typeof normalized.resetCodes !== 'object' || Array.isArray(normalized.resetCodes)) {
+      normalized.resetCodes = {};
+    }
+    return normalized;
+  },
+
   _readLocalFallback() {
     try {
       const raw = localStorage.getItem(DOSB_STORAGE_KEY);
@@ -402,7 +436,7 @@ const DB = {
 
   load() {
     if (this._cache) return this._cache;
-    this._cache = this._readLocalFallback();
+    this._cache = this.normalize(this._readLocalFallback());
     return this._cache;
   },
 
@@ -452,11 +486,15 @@ const DB = {
         return !!saved;
       }
 
-      if (json.data && json.data.customers && json.data.services) {
-        const serialized = JSON.stringify(json.data);
+      if (json.data && Array.isArray(json.data.customers) && Array.isArray(json.data.services)) {
+        // Normalize before any dashboard renderer sees the server payload.
+        // This prevents one missing legacy collection (e.g. orders/recharges)
+        // from throwing during refresh and leaving every admin list blank.
+        const normalizedData = this.normalize(json.data);
+        const serialized = JSON.stringify(normalizedData);
         const changed = serialized !== this._lastHash;
         this._lastHash = serialized;
-        this._cache = json.data;
+        this._cache = normalizedData;
         try { localStorage.setItem(DOSB_STORAGE_KEY, serialized); } catch (e) {}
         return changed;
       }
@@ -471,6 +509,7 @@ const DB = {
   },
 
   save(data) {
+    data = this.normalize(data);
     if (this.storageMode === 'uninitialized') {
       const session = this.getSession();
       if (!session || session.role !== 'admin') {
